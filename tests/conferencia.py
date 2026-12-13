@@ -51,6 +51,19 @@ arquivos_esperados = [
     "app/src/main/res/values/colors.xml",
     "app/src/main/res/values/themes.xml",
     "app/src/main/res/drawable/ic_launcher_foreground.xml",
+    "app/src/main/res/drawable/bg_fundo.xml",
+    "app/src/main/res/drawable/bg_cluster.xml",
+    "app/src/main/res/drawable/bg_card_destaque.xml",
+    "app/src/main/res/drawable/bg_menu.xml",
+    "app/src/main/res/drawable/bg_menu_ativo.xml",
+    "app/src/main/res/drawable/bg_dot_ok.xml",
+    "app/src/main/res/drawable/bg_dot_aviso.xml",
+    "app/src/main/res/drawable/bg_dot_erro.xml",
+    "app/src/main/res/drawable/ic_painel.xml",
+    "app/src/main/res/drawable/ic_consumo.xml",
+    "app/src/main/res/drawable/ic_falhas.xml",
+    "app/src/main/res/drawable/ic_abastecimento.xml",
+    "app/src/main/res/drawable/ic_config.xml",
     "app/src/main/res/drawable/ic_launcher_legacy.xml",
     "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
     "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
@@ -69,6 +82,8 @@ conferir(
         "DtcDictionary.kt",
         "Elm327Client.kt",
         "FuelStore.kt",
+        "GaugeView.kt",
+        "LevelBarView.kt",
         "MainActivity.kt",
         "ObdParser.kt",
     ],
@@ -203,7 +218,8 @@ print("== Gradle do projeto ==")
 build_app = ler("app/build.gradle")
 conferir("namespace 'com.meucarro.obd2'" in build_app, "namespace com.meucarro.obd2")
 conferir("minSdk 24" in build_app and "targetSdk 34" in build_app, "minSdk 24 / targetSdk 34")
-conferir("versionCode 2" in build_app, "versionCode incrementado para 2")
+conferir("versionCode 3" in build_app, "versionCode incrementado para 3")
+conferir('versionName "1.2"' in build_app, "versionName 1.2")
 conferir("viewBinding" not in build_app, "sem viewBinding não usado")
 conferir("material" not in build_app, "sem dependência Material não usada")
 conferir(
@@ -234,11 +250,23 @@ exigencias = {
     "falhas confirmadas modo 03": 'enviar(comando, PRAZO_FALHAS_MS)',
     "apagar falhas modo 04": 'cliente.enviar("04"',
     "confirmação dupla para apagar": "Tem certeza mesmo?",
-    "modo demonstração rotulado": "DEMONSTRAÇÃO",
+    "medidor circular GaugeView": "class GaugeView",
+    "varredura inicial dos ponteiros": "varreduraInicial",
+    "medidor de velocidade": "gaugeVelocidade",
+    "medidor de rotação": "gaugeRotacao",
+    "faixa vermelha da rotação": "faixaVermelhaInicio",
+    "medidor zerado aguardando conexão": "mostrarZeroQuandoSemValor",
+    "barra de nível LevelBarView": "class LevelBarView",
+    "barra de temperatura": "barTemp",
+    "barra de combustível": "barComb",
+    "ponto de status": "dotStatus",
+    "pulso do status": "atualizarPulsoStatus",
+    "menu com seção ativa destacada": "bg_menu_ativo",
+    "autonomia também no painel": "txtAutonomiaPainel",
     "histórico de abastecimentos": "historico_json",
     "vírgula decimal aceita": "parseDecimal",
     "consumo da sessão integrado": "registrarAmostraSessao",
-    "autonomia estimada": "Autonomia estimada",
+    "autonomia estimada": "litrosRestantesEstimados",
     "custo por km": "Custo por km",
     "padrão gasolina R$ 6,34": "6.34",
     "padrão referência 14 km/l": "14.0",
@@ -250,6 +278,38 @@ exigencias = {
 }
 for descricao, trecho in exigencias.items():
     conferir(trecho in codigo_kotlin, descricao)
+
+print("== Sem modo de dados fingidos ==")
+# "demorando" (P0128) é palavra legítima e não pode reprovar: por isso
+# os padrões miram demonstração/simulado/botões antigos, não "demo" solto
+# dentro de outra palavra.
+padroes_proibidos = [
+    r"demonstra",
+    r"simulad",
+    r"btnDemo",
+    r"txtDemoBanner",
+    r"ic_demo",
+    r"bg_banner_demo",
+    r"\bdemo\b",
+]
+fontes_sem_fingimento = {
+    "código Kotlin": codigo_kotlin,
+    "layout": ler("app/src/main/res/layout/activity_main.xml"),
+    "README": ler("README.md"),
+    "CHECKLIST": ler("docs/CHECKLIST.md"),
+}
+for nome_fonte, texto_fonte in fontes_sem_fingimento.items():
+    achados = [
+        padrao
+        for padrao in padroes_proibidos
+        if re.search(padrao, texto_fonte, flags=re.IGNORECASE)
+    ]
+    conferir(not achados, f"sem referência a demonstração em {nome_fonte} (achados: {achados})")
+conferir(
+    not (RAIZ / "app/src/main/res/drawable/ic_demo.xml").exists()
+    and not (RAIZ / "app/src/main/res/drawable/bg_banner_demo.xml").exists(),
+    "arquivos da demonstração removidos (ícone e banner)",
+)
 
 dicionario = ler("app/src/main/java/com/meucarro/obd2/DtcDictionary.kt")
 codigos = re.findall(r'"([PCBU]\d[0-9A-F]{3})"\s+to', dicionario)
