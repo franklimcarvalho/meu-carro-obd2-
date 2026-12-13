@@ -34,7 +34,7 @@
    limpar tudo com confirmação e consumo tanque cheio a tanque cheio
    (estimativa declarada quando não há dois tanques cheios).
 7. **Robustez** — geração de loops para reconectar sem duplicar leitura,
-   socket fechado ao desconectar e no `onDestroy`, log com limite,
+   socket fechado ao desconectar, log com limite,
    interface em português, tema preto/azul neon, botões grandes.
 8. **Consumo/Gasolina/Tanque** — área própria no menu em grade
    (Painel, Consumo/Tanque, Falhas DTC, Abastecimentos,
@@ -75,6 +75,11 @@ instalar a toolchain completa baixaria gigabytes.
 - [ ] Leitura real de falhas (03/07) e comportamento ao apagar (04).
 - [ ] Capacidade do tanque e modelo/ano/motor do carro para calibrar
       autonomia e conferir os números com o uso real.
+- [ ] Segundo plano no aparelho dele: minimizar, apagar a tela e voltar
+      sem desconectar; notificação com km/km/l/gasto; desconectar pela
+      notificação gerando o relatório; permissão de notificação e
+      economia de bateria do aparelho (liberar o app se preciso).
+- [ ] Reconexão automática ao desligar o carro/afastar o adaptador.
 
 10. **Interface cluster (v1.2)** — medidores circulares de velocidade e
     rotação em Canvas (GaugeView) com gradiente, ticks numerados,
@@ -99,3 +104,24 @@ instalar a toolchain completa baixaria gigabytes.
     Histórico dos últimos 50 relatórios salvo no aparelho
     (SharedPreferences/JSON), abrir pelo histórico, excluir com
     confirmação, compartilhar por Intent de texto e copiar.
+12. **Segundo plano sem desconectar (v1.4)** — conexão ELM327, loop de
+    leitura e estatísticas da viagem saíram da MainActivity para o
+    `ObdService` (foreground service, tipo `connectedDevice` no
+    Android 14+ com `FOREGROUND_SERVICE_CONNECTED_DEVICE`): minimizar,
+    trocar de app, apagar a tela, destruir a tela ou tirar o app dos
+    recentes não desconecta nem zera a contagem; ao reabrir, a tela se
+    liga ao estado atual do serviço (ouvintes fracos, um loop só).
+    Notificação permanente com canal próprio mostrando km percorridos,
+    km/l médio e gasto estimado, toque abre o app e ação Desconectar
+    encerra gerando o relatório final. `POST_NOTIFICATIONS` pedida em
+    tempo de uso no Android 13+ sem travar a conexão se negar (com
+    aviso de que o Android pode matar o serviço). WakeLock parcial só
+    enquanto conectado, liberado ao desconectar. Reconexão automática
+    até 5 tentativas com espera crescente sem zerar a viagem;
+    desconexão manual nunca reconecta; sem volta, relatório final salvo
+    e aviso na notificação. Sessão gravada no aparelho para retomar se
+    o processo for morto. Desconectado, serviço para e notificação
+    some. Tela Consumo explica o "--" (desconectado, sem MAF, parado
+    com l/h da marcha lenta, sem nível ou sem capacidade do tanque) e
+    Configurações traz ajuda de segundo plano/bateria com botão para
+    as configurações do app.
