@@ -6,16 +6,20 @@ import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -60,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var secConsumo: View
     private lateinit var secFalhas: View
     private lateinit var secAbastecimento: View
+    private lateinit var secRelatorio: View
     private lateinit var secConfig: View
     private lateinit var txtConsumoInstantaneo: TextView
     private lateinit var txtConsumoSessao: TextView
@@ -87,6 +92,31 @@ class MainActivity : AppCompatActivity() {
     private lateinit var edtCfgReferencia: EditText
     private lateinit var edtCfgTanque: EditText
 
+    // Relatório final de desempenho (v1.3)
+    private lateinit var txtRelatorioStatus: TextView
+    private lateinit var txtRelatorioPeriodo: TextView
+    private lateinit var txtRelKm: TextView
+    private lateinit var txtRelKmPorLitro: TextView
+    private lateinit var txtRelGasto: TextView
+    private lateinit var txtRelComparacao: TextView
+    private lateinit var txtRelLitros: TextView
+    private lateinit var txtRelCustoPorKm: TextView
+    private lateinit var txtRelVelMedia: TextView
+    private lateinit var txtRelVelMaxima: TextView
+    private lateinit var txtRelRotacaoMaxima: TextView
+    private lateinit var txtRelTempMaxima: TextView
+    private lateinit var txtRelBateria: TextView
+    private lateinit var txtRelCombustivel: TextView
+    private lateinit var txtRelEstimativa: TextView
+    private lateinit var txtHistoricoRelatorios: TextView
+    private lateinit var listaRelatorios: LinearLayout
+    private lateinit var btnCompartilharRelatorio: Button
+    private lateinit var btnCopiarRelatorio: Button
+    private lateinit var btnExcluirRelatorio: Button
+    private lateinit var tripReportStore: TripReportStore
+    private var relatorioExibido: TripReport? = null
+    private var exibindoViagemAtual: Boolean = false
+
     private val cliente = Elm327Client { mensagem -> registrarLog(mensagem) }
     private lateinit var fuelStore: FuelStore
     private lateinit var configStore: ConfigStore
@@ -111,6 +141,34 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var ultimoNivelCombustivelPercent: Int? = null
 
+    // Estatísticas da sessão para o relatório final (desde a conexão).
+    @Volatile
+    private var inicioSessaoMillis: Long = 0L
+
+    @Volatile
+    private var mafVistoNaSessao: Boolean = false
+
+    @Volatile
+    private var velocidadeMaximaSessaoKmh: Int? = null
+
+    @Volatile
+    private var rotacaoMaximaSessaoRpm: Int? = null
+
+    @Volatile
+    private var temperaturaMaximaSessaoC: Int? = null
+
+    @Volatile
+    private var tensaoMinimaSessaoV: Double? = null
+
+    @Volatile
+    private var tensaoMaximaSessaoV: Double? = null
+
+    @Volatile
+    private var combustivelInicialSessaoPercent: Int? = null
+
+    @Volatile
+    private var combustivelFinalSessaoPercent: Int? = null
+
     /** Contador de geração: invalida loops antigos ao desconectar/reconectar. */
     @Volatile
     private var geracao: Int = 0
@@ -130,6 +188,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         fuelStore = FuelStore(this)
+        tripReportStore = TripReportStore(this)
         configStore = ConfigStore(this)
         config = configStore.carregar()
 
@@ -156,6 +215,7 @@ class MainActivity : AppCompatActivity() {
         secConsumo = findViewById(R.id.secConsumo)
         secFalhas = findViewById(R.id.secFalhas)
         secAbastecimento = findViewById(R.id.secAbastecimento)
+        secRelatorio = findViewById(R.id.secRelatorio)
         secConfig = findViewById(R.id.secConfig)
         txtConsumoInstantaneo = findViewById(R.id.txtConsumoInstantaneo)
         txtConsumoSessao = findViewById(R.id.txtConsumoSessao)
@@ -179,6 +239,26 @@ class MainActivity : AppCompatActivity() {
         barAcelerador = findViewById(R.id.barAcelerador)
         dotStatus = findViewById(R.id.dotStatus)
         txtAutonomiaPainel = findViewById(R.id.txtAutonomiaPainel)
+        txtRelatorioStatus = findViewById(R.id.txtRelatorioStatus)
+        txtRelatorioPeriodo = findViewById(R.id.txtRelatorioPeriodo)
+        txtRelKm = findViewById(R.id.txtRelKm)
+        txtRelKmPorLitro = findViewById(R.id.txtRelKmPorLitro)
+        txtRelGasto = findViewById(R.id.txtRelGasto)
+        txtRelComparacao = findViewById(R.id.txtRelComparacao)
+        txtRelLitros = findViewById(R.id.txtRelLitros)
+        txtRelCustoPorKm = findViewById(R.id.txtRelCustoPorKm)
+        txtRelVelMedia = findViewById(R.id.txtRelVelMedia)
+        txtRelVelMaxima = findViewById(R.id.txtRelVelMaxima)
+        txtRelRotacaoMaxima = findViewById(R.id.txtRelRotacaoMaxima)
+        txtRelTempMaxima = findViewById(R.id.txtRelTempMaxima)
+        txtRelBateria = findViewById(R.id.txtRelBateria)
+        txtRelCombustivel = findViewById(R.id.txtRelCombustivel)
+        txtRelEstimativa = findViewById(R.id.txtRelEstimativa)
+        txtHistoricoRelatorios = findViewById(R.id.txtHistoricoRelatorios)
+        listaRelatorios = findViewById(R.id.listaRelatorios)
+        btnCompartilharRelatorio = findViewById(R.id.btnCompartilharRelatorio)
+        btnCopiarRelatorio = findViewById(R.id.btnCopiarRelatorio)
+        btnExcluirRelatorio = findViewById(R.id.btnExcluirRelatorio)
         configurarMedidores()
 
         btnConectar.setOnClickListener { iniciarConexao() }
@@ -189,7 +269,20 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.menuAbastecimentos).setOnClickListener {
             mostrarSecao(secAbastecimento)
         }
+        findViewById<Button>(R.id.menuRelatorio).setOnClickListener { mostrarSecao(secRelatorio) }
         findViewById<Button>(R.id.menuConfig).setOnClickListener { mostrarSecao(secConfig) }
+        findViewById<Button>(R.id.btnRelatorioFinalPainel).setOnClickListener {
+            finalizarViagemComConfirmacao()
+        }
+        findViewById<Button>(R.id.btnRelatorioFinalConsumo).setOnClickListener {
+            finalizarViagemComConfirmacao()
+        }
+        findViewById<Button>(R.id.btnFinalizarViagem).setOnClickListener {
+            finalizarViagemComConfirmacao()
+        }
+        btnCompartilharRelatorio.setOnClickListener { compartilharRelatorio() }
+        btnCopiarRelatorio.setOnClickListener { copiarRelatorio() }
+        btnExcluirRelatorio.setOnClickListener { confirmarExcluirRelatorio() }
         findViewById<Button>(R.id.btnZerarSessao).setOnClickListener {
             zerarSessao()
             mostrarToast("Sessão/viagem zerada.")
@@ -206,6 +299,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnLimparHistorico).setOnClickListener { confirmarLimparHistorico() }
 
         preencherCamposConfiguracao()
+        prepararSecaoRelatorio()
         atualizarHistoricoAbastecimento()
         atualizarAreaConsumo()
         // Painel "acorda" ao abrir, como cluster ao ligar a chave.
@@ -228,11 +322,14 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------
 
     private fun mostrarSecao(secao: View) {
-        for (atual in listOf(secPainel, secConsumo, secFalhas, secAbastecimento, secConfig)) {
+        for (atual in listOf(
+            secPainel, secConsumo, secFalhas, secAbastecimento, secRelatorio, secConfig
+        )) {
             atual.visibility = if (atual === secao) View.VISIBLE else View.GONE
         }
         atualizarMenuAtivo(secao)
         if (secao === secConsumo) atualizarAreaConsumo()
+        if (secao === secRelatorio) prepararSecaoRelatorio()
     }
 
     /** Destaca no menu em grade a seção aberta. */
@@ -242,6 +339,7 @@ class MainActivity : AppCompatActivity() {
             secConsumo to R.id.menuConsumo,
             secFalhas to R.id.menuFalhas,
             secAbastecimento to R.id.menuAbastecimentos,
+            secRelatorio to R.id.menuRelatorio,
             secConfig to R.id.menuConfig
         )
         for ((secaoDoBotao, idBotao) in botoes) {
@@ -387,6 +485,17 @@ class MainActivity : AppCompatActivity() {
         distanciaSessaoKm = 0.0
         litrosSessao = 0.0
         ultimoInstanteAmostraMs = 0L
+        mafVistoNaSessao = false
+        velocidadeMaximaSessaoKmh = null
+        rotacaoMaximaSessaoRpm = null
+        temperaturaMaximaSessaoC = null
+        tensaoMinimaSessaoV = null
+        tensaoMaximaSessaoV = null
+        combustivelInicialSessaoPercent = null
+        combustivelFinalSessaoPercent = null
+        // Conectado, a nova contagem da viagem começa agora; desconectado,
+        // só começa quando conectar de verdade.
+        inicioSessaoMillis = if (cliente.conectado) System.currentTimeMillis() else 0L
         atualizarAreaConsumo()
     }
 
@@ -401,6 +510,7 @@ class MainActivity : AppCompatActivity() {
         val anterior = ultimoInstanteAmostraMs
         ultimoInstanteAmostraMs = agora
         mafSuportado = mafGramasPorSegundo != null
+        if (mafGramasPorSegundo != null) mafVistoNaSessao = true
         ultimoConsumoInstantaneo = if (velocidadeKmh != null && mafGramasPorSegundo != null) {
             ObdParser.consumoEstimadoKmPorLitro(mafGramasPorSegundo, velocidadeKmh)
         } else {
@@ -819,6 +929,7 @@ class MainActivity : AppCompatActivity() {
                 conectando = false
                 btnConectar.isEnabled = true
                 if (inicializacao.adaptadorRespondeu) {
+                    inicioSessaoMillis = System.currentTimeMillis()
                     definirStatus(
                         if (inicializacao.centralRespondeu) {
                             "CONECTADO: $nome"
@@ -843,13 +954,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun desconectar() {
+        // Ao desconectar com viagem válida, o relatório final é gerado e
+        // salvo automaticamente, sem travar o uso.
+        val relatorioFinal = if (sessaoValidaParaRelatorio()) {
+            montarRelatorioAtual(System.currentTimeMillis())
+        } else {
+            null
+        }
         geracao++
         painelRodando = false
         conectando = false
         cliente.fechar()
         btnConectar.isEnabled = true
         definirStatus("Desconectado", COR_ERRO)
+        zerarSessao()
         limparPainel()
+        if (relatorioFinal != null) {
+            tripReportStore.adicionar(relatorioFinal)
+            exibirRelatorio(relatorioFinal, viagemAtual = false)
+            mostrarSecao(secRelatorio)
+            mostrarToast("Relatório final da viagem gerado e salvo.")
+            registrarLog(
+                "Relatório final salvo ao desconectar: " +
+                    "${formatarDecimal(relatorioFinal.distanciaKm, 1)} km percorridos."
+            )
+        }
     }
 
     // ------------------------------------------------------------------
@@ -987,6 +1116,7 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
+        registrarEstatisticasSessao(velocidade, rpm, tempMotor, tensao, combustivel)
         registrarAmostraSessao(velocidade, maf)
         return algumaResposta
     }
@@ -1010,6 +1140,506 @@ class MainActivity : AppCompatActivity() {
         atualizarBarraPercent(barComb, null, "#FFD54F")
         definirTexto(txtConsumo, "-- km/l")
         atualizarAreaConsumo()
+    }
+
+    // ------------------------------------------------------------------
+    // Relatório final de desempenho da viagem/sessão (v1.3)
+    // ------------------------------------------------------------------
+
+    /** Atualiza máximos/mínimos da sessão com a leitura do ciclo atual. */
+    private fun registrarEstatisticasSessao(
+        velocidadeKmh: Int?,
+        rpm: Int?,
+        tempMotorC: Int?,
+        tensaoV: Double?,
+        combustivelPercent: Int?
+    ) {
+        if (velocidadeKmh != null) {
+            velocidadeMaximaSessaoKmh =
+                maxOf(velocidadeMaximaSessaoKmh ?: velocidadeKmh, velocidadeKmh)
+        }
+        if (rpm != null) {
+            rotacaoMaximaSessaoRpm = maxOf(rotacaoMaximaSessaoRpm ?: rpm, rpm)
+        }
+        if (tempMotorC != null) {
+            temperaturaMaximaSessaoC =
+                maxOf(temperaturaMaximaSessaoC ?: tempMotorC, tempMotorC)
+        }
+        if (tensaoV != null) {
+            tensaoMinimaSessaoV = minOf(tensaoMinimaSessaoV ?: tensaoV, tensaoV)
+            tensaoMaximaSessaoV = maxOf(tensaoMaximaSessaoV ?: tensaoV, tensaoV)
+        }
+        if (combustivelPercent != null) {
+            if (combustivelInicialSessaoPercent == null) {
+                combustivelInicialSessaoPercent = combustivelPercent
+            }
+            combustivelFinalSessaoPercent = combustivelPercent
+        }
+    }
+
+    /**
+     * Há viagem para relatar? Precisa ter conectado e rodado um pouco
+     * (mais de 0,1 km) ou ficado conectado por pelo menos 1 minuto.
+     */
+    private fun sessaoValidaParaRelatorio(): Boolean {
+        if (inicioSessaoMillis <= 0L) return false
+        val duracaoMs = System.currentTimeMillis() - inicioSessaoMillis
+        return distanciaSessaoKm > 0.1 || duracaoMs >= 60_000L
+    }
+
+    /** Monta o relatório com os números atuais da sessão (sem salvar). */
+    private fun montarRelatorioAtual(fimMillis: Long): TripReport {
+        return TripReport(
+            id = fimMillis,
+            inicioMillis = inicioSessaoMillis,
+            fimMillis = fimMillis,
+            distanciaKm = distanciaSessaoKm,
+            litrosEstimados = if (mafVistoNaSessao) litrosSessao else null,
+            precoLitroReais = config.precoGasolinaReais,
+            referenciaKmPorLitro = config.consumoReferenciaKmPorLitro,
+            velocidadeMaximaKmh = velocidadeMaximaSessaoKmh,
+            rotacaoMaximaRpm = rotacaoMaximaSessaoRpm,
+            temperaturaMaximaC = temperaturaMaximaSessaoC,
+            tensaoMinimaV = tensaoMinimaSessaoV,
+            tensaoMaximaV = tensaoMaximaSessaoV,
+            combustivelInicialPercent = combustivelInicialSessaoPercent,
+            combustivelFinalPercent = combustivelFinalSessaoPercent
+        )
+    }
+
+    /** Botão RELATÓRIO FINAL: confirma, salva e começa uma contagem nova. */
+    private fun finalizarViagemComConfirmacao() {
+        if (!sessaoValidaParaRelatorio()) {
+            mostrarSecao(secRelatorio)
+            mostrarToast(
+                "Ainda não há viagem registrada. Conecte no carro e rode primeiro; " +
+                    "o relatório mostra km percorridos, km/l e gasto da viagem."
+            )
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Finalizar viagem?")
+            .setMessage(
+                "O relatório final desta viagem será gerado e salvo no aparelho, " +
+                    "com km percorridos, km/l e gasto estimado.\n\n" +
+                    "A contagem atual é encerrada. Se continuar conectado, " +
+                    "uma nova contagem de viagem começa do zero."
+            )
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("FINALIZAR E SALVAR") { _, _ -> finalizarViagemAgora() }
+            .show()
+    }
+
+    private fun finalizarViagemAgora() {
+        val relatorio = montarRelatorioAtual(System.currentTimeMillis())
+        tripReportStore.adicionar(relatorio)
+        zerarSessao()
+        exibirRelatorio(relatorio, viagemAtual = false)
+        mostrarSecao(secRelatorio)
+        mostrarToast("Relatório final da viagem gerado e salvo.")
+        registrarLog(
+            "Relatório final salvo: ${formatarDecimal(relatorio.distanciaKm, 1)} km percorridos."
+        )
+    }
+
+    /**
+     * Prepara a seção do relatório: viagem atual em andamento (parcial),
+     * senão o último relatório salvo, senão a mensagem honesta de vazio.
+     */
+    private fun prepararSecaoRelatorio() {
+        if (!::txtRelatorioStatus.isInitialized) return
+        if (sessaoValidaParaRelatorio()) {
+            exibirRelatorio(
+                montarRelatorioAtual(System.currentTimeMillis()),
+                viagemAtual = true
+            )
+            return
+        }
+        val ultimoSalvo = tripReportStore.listar().firstOrNull()
+        if (ultimoSalvo != null) {
+            exibirRelatorio(ultimoSalvo, viagemAtual = false)
+        } else {
+            exibirSemRelatorio()
+        }
+    }
+
+    private fun exibirSemRelatorio() {
+        relatorioExibido = null
+        exibindoViagemAtual = false
+        definirTexto(
+            txtRelatorioStatus,
+            "Ainda não há viagem registrada. Conecte no carro, rode e toque em " +
+                "RELATÓRIO FINAL, ou desconecte ao fim da viagem: o relatório é " +
+                "gerado e salvo aqui, com km percorridos, km/l e gasto."
+        )
+        definirTexto(txtRelatorioPeriodo, "Início: -- • Fim: -- • Duração: --")
+        definirTexto(txtRelKm, "-- km")
+        definirTexto(txtRelKmPorLitro, "-- km/l")
+        definirTexto(txtRelGasto, "R$ --")
+        definirTexto(txtRelComparacao, "Comparação com a sua referência: --")
+        definirTexto(txtRelLitros, "-- l")
+        definirTexto(txtRelCustoPorKm, "R$ --/km")
+        definirTexto(txtRelVelMedia, "-- km/h")
+        definirTexto(txtRelVelMaxima, "-- km/h")
+        definirTexto(txtRelRotacaoMaxima, "-- RPM")
+        definirTexto(txtRelTempMaxima, "-- °C")
+        definirTexto(txtRelBateria, "-- V")
+        definirTexto(txtRelCombustivel, "-- % → -- %")
+        definirTexto(
+            txtRelEstimativa,
+            "Litros, km/l e gasto são estimativas a partir da massa de ar (MAF), " +
+                "calculadas para gasolina. Valor que o carro não informou aparece " +
+                "como indisponível, sem inventar."
+        )
+        btnCompartilharRelatorio.isEnabled = false
+        btnCopiarRelatorio.isEnabled = false
+        btnExcluirRelatorio.visibility = View.GONE
+        atualizarHistoricoRelatorios()
+    }
+
+    private fun exibirRelatorio(relatorio: TripReport, viagemAtual: Boolean) {
+        relatorioExibido = relatorio
+        exibindoViagemAtual = viagemAtual
+        definirTexto(
+            txtRelatorioStatus,
+            if (viagemAtual) {
+                "VIAGEM ATUAL (ainda não finalizada): números parciais desde a " +
+                    "conexão. Toque em FINALIZAR VIAGEM para salvar o relatório " +
+                    "final, ou desconecte ao fim da viagem."
+            } else {
+                "RELATÓRIO FINAL salvo no aparelho em " +
+                    formatoData.format(Date(relatorio.fimMillis)) + "."
+            }
+        )
+        definirTexto(
+            txtRelatorioPeriodo,
+            "Início: ${formatoData.format(Date(relatorio.inicioMillis))} • " +
+                "Fim: ${formatoData.format(Date(relatorio.fimMillis))} • " +
+                "Duração: ${formatarDuracao(relatorio.duracaoSegundos)}"
+        )
+        definirTexto(txtRelKm, "${formatarDecimal(relatorio.distanciaKm, 1)} km")
+        definirTexto(txtRelKmPorLitro, textoDecimalOuIndisponivel(relatorio.kmPorLitro, 1, "km/l"))
+        val gasto = relatorio.gastoReais
+        definirTexto(
+            txtRelGasto,
+            if (gasto != null) "R$ ${formatarDecimal(gasto, 2)}" else "R$ --"
+        )
+        definirTexto(txtRelComparacao, textoComparacaoReferencia(relatorio))
+        definirTexto(txtRelLitros, textoDecimalOuIndisponivel(relatorio.litrosEstimados, 2, "l"))
+        val custoPorKm = relatorio.custoPorKmReais
+        definirTexto(
+            txtRelCustoPorKm,
+            if (custoPorKm != null) "R$ ${formatarDecimal(custoPorKm, 2)}/km" else "R$ --/km"
+        )
+        definirTexto(
+            txtRelVelMedia,
+            textoDecimalOuIndisponivel(relatorio.velocidadeMediaKmh, 1, "km/h")
+        )
+        definirTexto(
+            txtRelVelMaxima,
+            textoInteiroOuIndisponivel(relatorio.velocidadeMaximaKmh, "km/h")
+        )
+        definirTexto(
+            txtRelRotacaoMaxima,
+            textoInteiroOuIndisponivel(relatorio.rotacaoMaximaRpm, "RPM")
+        )
+        definirTexto(
+            txtRelTempMaxima,
+            textoInteiroOuIndisponivel(relatorio.temperaturaMaximaC, "°C")
+        )
+        val tensaoMinima = relatorio.tensaoMinimaV
+        val tensaoMaxima = relatorio.tensaoMaximaV
+        definirTexto(
+            txtRelBateria,
+            if (tensaoMinima != null && tensaoMaxima != null) {
+                "${formatarDecimal(tensaoMinima, 1)} – ${formatarDecimal(tensaoMaxima, 1)} V"
+            } else {
+                "-- V"
+            }
+        )
+        definirTexto(
+            txtRelCombustivel,
+            "${textoPercentOuIndisponivel(relatorio.combustivelInicialPercent)} → " +
+                textoPercentOuIndisponivel(relatorio.combustivelFinalPercent)
+        )
+        definirTexto(
+            txtRelEstimativa,
+            if (relatorio.litrosEstimados == null) {
+                "O carro não informou a massa de ar (MAF) nesta viagem: litros, " +
+                    "km/l e gasto ficam indisponíveis, sem inventar número. " +
+                    "Preço do litro configurado: R$ " +
+                    "${formatarDecimal(relatorio.precoLitroReais, 2)}. " +
+                    "A velocidade média conta todo o tempo desde a conexão, " +
+                    "incluindo paradas."
+            } else {
+                "Litros, km/l e gasto são estimativas a partir da massa de ar " +
+                    "(MAF), calculadas para gasolina, com o litro a R$ " +
+                    "${formatarDecimal(relatorio.precoLitroReais, 2)} " +
+                    "(preço usado na conta, editável em Configurações). " +
+                    "A velocidade média conta todo o tempo desde a conexão, " +
+                    "incluindo paradas."
+            }
+        )
+        btnCompartilharRelatorio.isEnabled = true
+        btnCopiarRelatorio.isEnabled = true
+        btnExcluirRelatorio.visibility = if (viagemAtual) View.GONE else View.VISIBLE
+        atualizarHistoricoRelatorios()
+    }
+
+    /** Comparação simples com a referência configurada (ex.: 14 km/l). */
+    private fun textoComparacaoReferencia(relatorio: TripReport): String {
+        val referencia = relatorio.referenciaKmPorLitro
+        val kmPorLitro = relatorio.kmPorLitro
+        if (kmPorLitro == null || referencia <= 0.0) {
+            return "Comparação com a sua referência de " +
+                "${formatarDecimal(referencia, 1)} km/l: indisponível sem km/l " +
+                "medido nesta viagem."
+        }
+        val posicao = when {
+            kmPorLitro > referencia + 0.05 -> "acima da sua referência"
+            kmPorLitro < referencia - 0.05 -> "abaixo da sua referência"
+            else -> "igual à sua referência"
+        }
+        val base = "Desempenho $posicao de ${formatarDecimal(referencia, 1)} km/l " +
+            "(esta viagem: ${formatarDecimal(kmPorLitro, 1)} km/l)."
+        val gasto = relatorio.gastoReais
+        val gastoReferencia = relatorio.gastoNaReferenciaReais
+        if (gasto == null || gastoReferencia == null) return base
+        val diferenca = gasto - gastoReferencia
+        val detalhe = when {
+            diferenca > 0.005 ->
+                "Na referência, o gasto seria R$ ${formatarDecimal(gastoReferencia, 2)} " +
+                    "(R$ ${formatarDecimal(diferenca, 2)} a menos que o estimado)."
+            diferenca < -0.005 ->
+                "Na referência, o gasto seria R$ ${formatarDecimal(gastoReferencia, 2)} " +
+                    "(você economizou cerca de R$ ${formatarDecimal(-diferenca, 2)})."
+            else ->
+                "Na referência, o gasto seria o mesmo: R$ " +
+                    "${formatarDecimal(gastoReferencia, 2)}."
+        }
+        return "$base $detalhe Comparação apenas, com o mesmo preço de litro."
+    }
+
+    /** Lista os relatórios salvos; tocar num deles abre o relatório. */
+    private fun atualizarHistoricoRelatorios() {
+        if (!::listaRelatorios.isInitialized) return
+        runOnUiThread {
+            val relatorios = tripReportStore.listar()
+            definirTexto(
+                txtHistoricoRelatorios,
+                if (relatorios.isEmpty()) {
+                    "Nenhum relatório salvo ainda. Ao finalizar uma viagem ou " +
+                        "desconectar depois de rodar, o relatório aparece aqui."
+                } else {
+                    "Toque num relatório para abrir. São guardados os últimos " +
+                        "${TripReportStore.LIMITE_RELATORIOS} neste aparelho. " +
+                        "Total salvo: ${relatorios.size}."
+                }
+            )
+            listaRelatorios.removeAllViews()
+            val densidade = resources.displayMetrics.density
+            for (relatorio in relatorios) {
+                val selecionado = !exibindoViagemAtual &&
+                    relatorioExibido?.id == relatorio.id
+                val botao = Button(this)
+                val parametros = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                parametros.topMargin = (8 * densidade).toInt()
+                botao.layoutParams = parametros
+                botao.minHeight = (64 * densidade).toInt()
+                botao.setBackgroundResource(
+                    if (selecionado) R.drawable.bg_menu_ativo else R.drawable.bg_card
+                )
+                botao.setTextColor(Color.WHITE)
+                botao.textSize = 15f
+                botao.isAllCaps = false
+                botao.gravity = Gravity.CENTER_VERTICAL
+                botao.setPadding(
+                    (14 * densidade).toInt(), (10 * densidade).toInt(),
+                    (14 * densidade).toInt(), (10 * densidade).toInt()
+                )
+                val kmPorLitro = relatorio.kmPorLitro
+                val gasto = relatorio.gastoReais
+                botao.text = buildString {
+                    if (selecionado) append("▶ ")
+                    append(formatoData.format(Date(relatorio.fimMillis)))
+                    append(" • ${formatarDecimal(relatorio.distanciaKm, 1)} km")
+                    append(
+                        if (kmPorLitro != null) {
+                            " • ${formatarDecimal(kmPorLitro, 1)} km/l"
+                        } else {
+                            " • -- km/l"
+                        }
+                    )
+                    append(
+                        if (gasto != null) {
+                            " • R$ ${formatarDecimal(gasto, 2)}"
+                        } else {
+                            " • R$ --"
+                        }
+                    )
+                }
+                botao.setOnClickListener { exibirRelatorio(relatorio, viagemAtual = false) }
+                listaRelatorios.addView(botao)
+            }
+        }
+    }
+
+    private fun confirmarExcluirRelatorio() {
+        val relatorio = relatorioExibido
+        if (relatorio == null || exibindoViagemAtual) {
+            mostrarToast("Abra um relatório salvo do histórico para excluir.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Excluir este relatório?")
+            .setMessage(
+                "Relatório de ${formatoData.format(Date(relatorio.fimMillis))}, " +
+                    "${formatarDecimal(relatorio.distanciaKm, 1)} km percorridos. " +
+                    "Ele será apagado do aparelho e não tem como desfazer."
+            )
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Excluir") { _, _ ->
+                if (tripReportStore.excluir(relatorio.id)) {
+                    mostrarToast("Relatório excluído.")
+                    prepararSecaoRelatorio()
+                } else {
+                    mostrarToast("Esse relatório já não estava salvo.")
+                    atualizarHistoricoRelatorios()
+                }
+            }
+            .show()
+    }
+
+    private fun compartilharRelatorio() {
+        val relatorio = relatorioExibido
+        if (relatorio == null) {
+            mostrarToast("Ainda não há relatório para compartilhar.")
+            return
+        }
+        val intencao = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Relatório final — Meu Carro OBD2")
+            putExtra(Intent.EXTRA_TEXT, textoRelatorioParaCompartilhar(relatorio))
+        }
+        try {
+            startActivity(Intent.createChooser(intencao, "Compartilhar relatório"))
+        } catch (e: Exception) {
+            mostrarToast("Não foi possível abrir o compartilhamento neste aparelho.")
+            registrarLog("Falha ao compartilhar relatório: ${e.message}")
+        }
+    }
+
+    private fun copiarRelatorio() {
+        val relatorio = relatorioExibido
+        if (relatorio == null) {
+            mostrarToast("Ainda não há relatório para copiar.")
+            return
+        }
+        val areaTransferencia =
+            getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        if (areaTransferencia == null) {
+            mostrarToast("Área de transferência indisponível neste aparelho.")
+            return
+        }
+        areaTransferencia.setPrimaryClip(
+            ClipData.newPlainText(
+                "Relatório Meu Carro OBD2",
+                textoRelatorioParaCompartilhar(relatorio)
+            )
+        )
+        mostrarToast("Relatório copiado. É só colar onde quiser.")
+    }
+
+    /** Resumo em português, bem formatado, para WhatsApp/copiar. */
+    private fun textoRelatorioParaCompartilhar(relatorio: TripReport): String {
+        val gasto = relatorio.gastoReais
+        val custoPorKm = relatorio.custoPorKmReais
+        return buildString {
+            appendLine("🚗 RELATÓRIO FINAL — Meu Carro OBD2")
+            if (exibindoViagemAtual) {
+                appendLine("(viagem ainda em andamento — números parciais)")
+            }
+            appendLine("Início: ${formatoData.format(Date(relatorio.inicioMillis))}")
+            appendLine("Fim: ${formatoData.format(Date(relatorio.fimMillis))}")
+            appendLine("Duração: ${formatarDuracao(relatorio.duracaoSegundos)}")
+            appendLine("Km percorridos: ${formatarDecimal(relatorio.distanciaKm, 1)} km")
+            appendLine(
+                "Desempenho: " +
+                    textoDecimalOuIndisponivel(relatorio.kmPorLitro, 1, "km/l")
+            )
+            appendLine(
+                "Litros estimados: " +
+                    textoDecimalOuIndisponivel(relatorio.litrosEstimados, 2, "l")
+            )
+            appendLine(
+                "Gasto estimado: " +
+                    if (gasto != null) "R$ ${formatarDecimal(gasto, 2)}" else "indisponível"
+            )
+            appendLine(
+                "Custo por km: " +
+                    if (custoPorKm != null) {
+                        "R$ ${formatarDecimal(custoPorKm, 2)}/km"
+                    } else {
+                        "indisponível"
+                    }
+            )
+            appendLine(
+                "Velocidade média: " +
+                    textoDecimalOuIndisponivel(relatorio.velocidadeMediaKmh, 1, "km/h")
+            )
+            appendLine(
+                "Velocidade máxima: " +
+                    textoInteiroOuIndisponivel(relatorio.velocidadeMaximaKmh, "km/h")
+            )
+            appendLine(
+                "Rotação máxima: " +
+                    textoInteiroOuIndisponivel(relatorio.rotacaoMaximaRpm, "RPM")
+            )
+            appendLine(
+                "Temperatura máxima do motor: " +
+                    textoInteiroOuIndisponivel(relatorio.temperaturaMaximaC, "°C")
+            )
+            appendLine(textoComparacaoReferencia(relatorio))
+            append(
+                "Estimativa a partir da massa de ar (MAF), calculada para gasolina, " +
+                    "com o litro a R$ ${formatarDecimal(relatorio.precoLitroReais, 2)}. " +
+                    "Valor que o carro não informou aparece como indisponível."
+            )
+        }
+    }
+
+    private fun formatarDuracao(duracaoSegundos: Long): String {
+        val horas = duracaoSegundos / 3600L
+        val minutos = (duracaoSegundos % 3600L) / 60L
+        val segundos = duracaoSegundos % 60L
+        return when {
+            horas > 0L -> "${horas}h ${minutos}min"
+            minutos > 0L -> "${minutos}min ${segundos}s"
+            else -> "${segundos}s"
+        }
+    }
+
+    private fun textoDecimalOuIndisponivel(
+        valor: Double?,
+        casas: Int,
+        unidade: String
+    ): String {
+        return if (valor != null) {
+            "${formatarDecimal(valor, casas)} $unidade"
+        } else {
+            "-- $unidade (indisponível)"
+        }
+    }
+
+    private fun textoInteiroOuIndisponivel(valor: Int?, unidade: String): String {
+        return if (valor != null) "$valor $unidade" else "-- $unidade (indisponível)"
+    }
+
+    private fun textoPercentOuIndisponivel(valor: Int?): String {
+        return if (valor != null) "$valor %" else "-- %"
     }
 
     // ------------------------------------------------------------------
