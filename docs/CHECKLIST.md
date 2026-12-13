@@ -84,3 +84,18 @@ instalar a toolchain completa baixaria gigabytes.
     vetoriais próprios e destaque da seção aberta; ponto de status
     pulsante quando conectado/conectando. Sem modo de dados fingidos:
     desconectado, medidores zerados e demais valores em "--".
+11. **Relatório final de desempenho (v1.3)** — coleta desde a conexão
+    (início/fim, duração, km, litros estimados via MAF, km/l médio,
+    gasto e custo por km com o preço do litro usado, velocidade média
+    e máxima, rotação máxima, temperatura máxima, tensão mínima/máxima
+    e combustível inicial/final quando informado; indisponível sem
+    inventar). Botão RELATÓRIO FINAL no Painel, em Consumo/Tanque e na
+    tela do relatório (6ª opção do menu em grade, ícone próprio), com
+    confirmação ao finalizar conectado e geração automática ao
+    desconectar com viagem válida (mais de 0,1 km ou 1 minuto
+    conectado); sem viagem, mensagem honesta. Cards de destaque KM
+    PERCORRIDOS / KM POR LITRO / GASTO ESTIMADO, comparação com a
+    referência configurada (padrão 14 km/l) e gasto na referência.
+    Histórico dos últimos 50 relatórios salvo no aparelho
+    (SharedPreferences/JSON), abrir pelo histórico, excluir com
+    confirmação, compartilhar por Intent de texto e copiar.
