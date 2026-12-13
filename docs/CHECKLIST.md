@@ -28,8 +28,7 @@
    (03) e pendentes (07) com decodificação P/C/B/U e dicionário offline
    em português (60+ códigos; desconhecido sem inventar significado);
    apagar falhas (04) só com confirmação dupla; seletor quando há mais
-   de um adaptador pareado (ou nenhum nome reconhecido); modo
-   demonstração rotulado.
+   de um adaptador pareado (ou nenhum nome reconhecido).
 6. **Abastecimento** — aceita vírgula e ponto (inclusive `1.234,56`),
    histórico salvo em JSON no aparelho, listagem, exclusão do último,
    limpar tudo com confirmação e consumo tanque cheio a tanque cheio
@@ -38,7 +37,7 @@
    socket fechado ao desconectar e no `onDestroy`, log com limite,
    interface em português, tema preto/azul neon, botões grandes.
 8. **Consumo/Gasolina/Tanque** — área própria no menu em grade
-   (Painel, Consumo/Tanque, Falhas DTC, Abastecimentos, Demonstração,
+   (Painel, Consumo/Tanque, Falhas DTC, Abastecimentos,
    Configurações/Ajuda; identidade própria, sem copiar o Car Scanner):
    consumo instantâneo via MAF rotulado como estimativa (indisponível
    sem MAF, sem inventar), consumo médio da sessão/viagem integrando
@@ -76,3 +75,12 @@ instalar a toolchain completa baixaria gigabytes.
 - [ ] Leitura real de falhas (03/07) e comportamento ao apagar (04).
 - [ ] Capacidade do tanque e modelo/ano/motor do carro para calibrar
       autonomia e conferir os números com o uso real.
+
+10. **Interface cluster (v1.2)** — medidores circulares de velocidade e
+    rotação em Canvas (GaugeView) com gradiente, ticks numerados,
+    ponteiro animado e varredura inicial ao abrir/conectar; barras de
+    nível animadas (LevelBarView) para temperatura, combustível, carga
+    e acelerador; cards grandes e legíveis; menu em grade com ícones
+    vetoriais próprios e destaque da seção aberta; ponto de status
+    pulsante quando conectado/conectando. Sem modo de dados fingidos:
+    desconectado, medidores zerados e demais valores em "--".
