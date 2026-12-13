@@ -942,7 +942,7 @@ class ObdService : Service() {
         synchronized(travaLog) {
             logAcumulado.append("\n").append(mensagem)
             if (logAcumulado.length > LIMITE_LOG_CARACTERES) {
-                val cortado = logAcumulado.takeLast(LIMITE_LOG_CARACTERES * 2 / 3)
+                val cortado = logAcumulado.takeLast(LIMITE_LOG_CARACTERES * 2 / 3).toString()
                 val limpo = cortado.substringAfter('\n', cortado)
                 logAcumulado.setLength(0)
                 logAcumulado.append(limpo)
