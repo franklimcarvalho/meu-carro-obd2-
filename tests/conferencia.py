@@ -87,6 +87,7 @@ conferir(
         "LevelBarView.kt",
         "MainActivity.kt",
         "ObdParser.kt",
+        "ObdService.kt",
         "TripReportStore.kt",
     ],
     "arquivos Kotlin esperados presentes",
@@ -175,6 +176,34 @@ conferir(
     "MainActivity única e exportada (launcher)",
 )
 
+for permissao in (
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+    "android.permission.WAKE_LOCK",
+):
+    conferir(permissao in permissoes, f"permissão de segundo plano: {permissao}")
+servicos = manifesto.findall(".//service")
+conferir(
+    len(servicos) == 1
+    and servicos[0].get(ANDROID_NS + "name") == ".ObdService"
+    and servicos[0].get(ANDROID_NS + "exported") == "false"
+    and servicos[0].get(ANDROID_NS + "foregroundServiceType") == "connectedDevice",
+    "ObdService no manifesto: não exportado, tipo connectedDevice",
+)
+main_activity = ler("app/src/main/java/com/meucarro/obd2/MainActivity.kt")
+trecho_on_destroy = main_activity.split("override fun onDestroy()")[1].split("private fun")[0]
+conferir(
+    "fechar()" not in trecho_on_destroy
+    and "desconectar" not in trecho_on_destroy.lower().replace("não desconecta", ""),
+    "onDestroy da tela NÃO desconecta (conexão vive no serviço)",
+)
+conferir(
+    "Elm327Client" not in main_activity.split("class MainActivity")[1].split("override fun onCreate")[0]
+    or "cliente =" not in main_activity,
+    "tela não segura o cliente ELM327 (quem segura é o serviço)",
+)
+
 print("== Workflow do GitHub Actions ==")
 try:
     import yaml
@@ -220,8 +249,8 @@ print("== Gradle do projeto ==")
 build_app = ler("app/build.gradle")
 conferir("namespace 'com.meucarro.obd2'" in build_app, "namespace com.meucarro.obd2")
 conferir("minSdk 24" in build_app and "targetSdk 34" in build_app, "minSdk 24 / targetSdk 34")
-conferir("versionCode 4" in build_app, "versionCode incrementado para 4")
-conferir('versionName "1.3"' in build_app, "versionName 1.3")
+conferir("versionCode 5" in build_app, "versionCode incrementado para 5")
+conferir('versionName "1.4"' in build_app, "versionName 1.4")
 conferir("viewBinding" not in build_app, "sem viewBinding não usado")
 conferir("material" not in build_app, "sem dependência Material não usada")
 conferir(
@@ -249,8 +278,8 @@ exigencias = {
     "ar de admissão 010F": '"010F"',
     "combustível 012F": '"012F"',
     "MAF 0110": '"0110"',
-    "falhas confirmadas modo 03": 'enviar(comando, PRAZO_FALHAS_MS)',
-    "apagar falhas modo 04": 'cliente.enviar("04"',
+    "falhas confirmadas modo 03": 'ObdService.enviarComando(comando, PRAZO_FALHAS_MS)',
+    "apagar falhas modo 04": 'ObdService.enviarComando("04"',
     "confirmação dupla para apagar": "Tem certeza mesmo?",
     "medidor circular GaugeView": "class GaugeView",
     "varredura inicial dos ponteiros": "varreduraInicial",
@@ -283,7 +312,7 @@ exigencias = {
     "sessão válida para relatório": "sessaoValidaParaRelatorio",
     "montagem do relatório atual": "montarRelatorioAtual",
     "finalizar viagem com confirmação": "finalizarViagemComConfirmacao",
-    "relatório automático ao desconectar": "Relatório final da viagem gerado e salvo",
+    "relatório automático ao desconectar": "Relatório final salvo ao desconectar",
     "sem viagem registrada (mensagem honesta)": "Ainda não há viagem registrada",
     "histórico de relatórios salvo": "relatorios_viagem",
     "limite de 50 relatórios": "LIMITE_RELATORIOS = 50",
@@ -298,6 +327,29 @@ exigencias = {
     "combustível inicial/final da sessão": "combustivelInicialSessaoPercent",
     "temperatura máxima da sessão": "temperaturaMaximaSessaoC",
     "log com limite de tamanho": "LIMITE_LOG_CARACTERES",
+    "serviço em segundo plano (foreground)": "class ObdService : Service()",
+    "startForeground com tipo connectedDevice": "FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE",
+    "tipo só no Android 14+": "Build.VERSION_CODES.UPSIDE_DOWN_CAKE",
+    "canal de notificação próprio": "NotificationChannel",
+    "notificação permanente com km/km-l/gasto": "Meu Carro OBD2 conectado",
+    "ação Desconectar na notificação": 'addAction(R.drawable.ic_painel, "Desconectar"',
+    "permissão de notificação Android 13+": "POST_NOTIFICATIONS",
+    "negar notificação não trava a conexão": "NÃO trava a conexão",
+    "WakeLock parcial enquanto conectado": "PARTIAL_WAKE_LOCK",
+    "WakeLock liberado ao desconectar": "liberarWakeLock()",
+    "reconexão automática com limite": "MAX_TENTATIVAS_RECONEXAO = 5",
+    "espera crescente na reconexão": "ESPERAS_RECONEXAO_MS",
+    "status reconectando": "StatusObd.RECONECTANDO",
+    "desconexão manual nunca reconecta": "Desconexão manual: nunca reconecta",
+    "sessão gravada para retomar": "sessao_obd_segundo_plano",
+    "retomar sessão ao reabrir": "retomarSessaoSeNecessario",
+    "ouvintes fracos (sem vazar a tela)": "WeakReference<Ouvinte>",
+    "remover da tela não desconecta": "onTaskRemoved",
+    "motivo do -- na tela de consumo": "txtMotivoConsumo",
+    "parado mostra l/h da marcha lenta": "litrosPorHoraEstimados",
+    "sem MAF explicado": "não informou o fluxo de ar (MAF)",
+    "sem capacidade do tanque explicado": "falta a capacidade do tanque",
+    "ajuda de bateria/segundo plano": "btnAbrirConfiguracoesApp",
     "limpeza no onDestroy": "override fun onDestroy",
 }
 for descricao, trecho in exigencias.items():
