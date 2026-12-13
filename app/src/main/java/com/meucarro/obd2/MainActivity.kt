@@ -280,19 +280,22 @@ class MainActivity : AppCompatActivity() {
                 return
             }
         }
+        val precoOk = preco ?: return
+        val referenciaOk = referencia ?: return
+        val tanqueOk = tanque ?: return
         config = config.copy(
-            precoGasolinaReais = preco,
-            consumoReferenciaKmPorLitro = referencia,
-            capacidadeTanqueLitros = tanque
+            precoGasolinaReais = precoOk,
+            consumoReferenciaKmPorLitro = referenciaOk,
+            capacidadeTanqueLitros = tanqueOk
         )
         configStore.salvar(config)
         atualizarTextoConfigAtual()
         atualizarAreaConsumo()
         mostrarToast("Configurações salvas.")
         registrarLog(
-            "Configurações salvas: gasolina R$ ${formatarDecimal(preco, 2)}/l, " +
-                "referência ${formatarDecimal(referencia, 1)} km/l, " +
-                "tanque ${if (tanque > 0.0) formatarDecimal(tanque, 1) + " l" else "não informado"}."
+            "Configurações salvas: gasolina R$ ${formatarDecimal(precoOk, 2)}/l, " +
+                "referência ${formatarDecimal(referenciaOk, 1)} km/l, " +
+                "tanque ${if (tanqueOk > 0.0) formatarDecimal(tanqueOk, 1) + " l" else "não informado"}."
         )
     }
 
@@ -1146,11 +1149,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val litrosOk = litros ?: return
+        val kmOk = km ?: return
         val registro = FuelEntry(
             dataHoraMillis = System.currentTimeMillis(),
-            litros = litros,
+            litros = litrosOk,
             precoPorLitro = preco,
-            kmHodometro = km,
+            kmHodometro = kmOk,
             tanqueCheio = chkTanqueCheio.isChecked
         )
         fuelStore.adicionar(registro)
@@ -1162,8 +1167,8 @@ class MainActivity : AppCompatActivity() {
             "Abastecimento salvo. Total: R$ ${formatarDecimal(registro.totalReais, 2)}"
         )
         registrarLog(
-            "Abastecimento salvo: ${formatarDecimal(litros, 2)} l, " +
-                "R$ ${formatarDecimal(preco, 2)}/l, km ${formatarDecimal(km, 0)}" +
+            "Abastecimento salvo: ${formatarDecimal(litrosOk, 2)} l, " +
+                "R$ ${formatarDecimal(preco, 2)}/l, km ${formatarDecimal(kmOk, 0)}" +
                 if (registro.tanqueCheio) ", tanque cheio." else "."
         )
     }
