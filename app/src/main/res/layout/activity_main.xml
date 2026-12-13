@@ -1,0 +1,729 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="MEU CARRO OBD2"
+            android:textColor="#FFFFFF"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ELM327 Bluetooth clássico (pareia com PIN 1234 ou 0000)"
+            android:textColor="#29B6F6"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/txtDemoBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="#3A2A00"
+            android:padding="10dp"
+            android:text="DEMONSTRAÇÃO — dados simulados, sem conexão com o carro"
+            android:textColor="#FFD54F"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/txtStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Desconectado"
+            android:textColor="#FF8A80"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+        <Button
+            android:id="@+id/btnConectar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="#1B8A3C"
+            android:minHeight="56dp"
+            android:text="CONECTAR OBD2"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+        <Button
+            android:id="@+id/btnDesconectar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#B3261E"
+            android:minHeight="56dp"
+            android:text="DESCONECTAR"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/menuPainel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_margin="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#0B5FA5"
+                android:minHeight="72dp"
+                android:text="PAINEL"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+            <Button
+                android:id="@+id/menuConsumo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_margin="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#0B5FA5"
+                android:minHeight="72dp"
+                android:text="CONSUMO / TANQUE"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/menuFalhas"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_margin="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#0B2A3F"
+                android:minHeight="72dp"
+                android:text="FALHAS DTC"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+            <Button
+                android:id="@+id/menuAbastecimentos"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_margin="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#0B2A3F"
+                android:minHeight="72dp"
+                android:text="ABASTECIMENTOS"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/btnDemo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_margin="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#0B2A3F"
+                android:minHeight="72dp"
+                android:text="DEMONSTRAÇÃO"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+            <Button
+                android:id="@+id/menuConfig"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_margin="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#0B2A3F"
+                android:minHeight="72dp"
+                android:text="CONFIGURAÇÕES / AJUDA"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/secPainel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="PAINEL AO VIVO"
+            android:textColor="#29B6F6"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView
+                android:id="@+id/txtTemp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Temperatura do motor: -- °C"
+                android:textColor="#FFB300"
+                android:textSize="24sp"
+            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/txtRpm"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Rotação: -- RPM"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/txtVel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Velocidade: -- km/h"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/txtTensao"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Tensão da bateria: -- V"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp" />
+            <TextView
+                android:id="@+id/txtCarga"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Carga do motor: -- %"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp" />
+            <TextView
+                android:id="@+id/txtAcelerador"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Acelerador: -- %"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp" />
+            <TextView
+                android:id="@+id/txtTempAr"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Temperatura do ar de admissão: -- °C"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp" />
+            <TextView
+                android:id="@+id/txtComb"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Nível de combustível: -- %"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp" />
+            <TextView
+                android:id="@+id/txtConsumo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Consumo instantâneo (estimativa): -- km/l"
+                android:textColor="#69F0AE"
+                android:textSize="20sp"
+            android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Consumo estimado pela massa de ar (MAF), calculado para gasolina. Em carro flex com etanol, o número muda. Nem todo carro informa combustível e MAF; quando não informa, o app mostra indisponível, sem inventar."
+                android:textColor="#B0BEC5"
+                android:textSize="13sp" />
+        </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/secConsumo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="CONSUMO / GASOLINA / TANQUE"
+            android:textColor="#29B6F6"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Todos os números desta tela são estimativas, não medição exata. Cada linha diz de onde veio a conta."
+            android:textColor="#B0BEC5"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView
+                android:id="@+id/txtConsumoInstantaneo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Consumo instantâneo (estimativa): -- km/l"
+                android:textColor="#69F0AE"
+                android:textSize="22sp"
+            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/txtConsumoSessao"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Consumo médio da sessão/viagem (estimativa): -- km/l"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp"
+            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/txtDistanciaSessao"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Distância da sessão: 0,0 km"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp" />
+            <TextView
+                android:id="@+id/txtLitrosSessao"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Gasolina estimada na sessão: 0,00 l"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp" />
+            <TextView
+                android:id="@+id/txtCustoSessao"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Custo estimado da sessão: R$ 0,00"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp" />
+            <TextView
+                android:id="@+id/txtCustoPorKm"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Custo por km (estimativa): -- R$/km"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp" />
+            <TextView
+                android:id="@+id/txtConsumoTanque"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Consumo médio do tanque (abastecimentos): ainda sem dados suficientes"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp" />
+            <TextView
+                android:id="@+id/txtLitrosRestantes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Litros restantes (estimativa): -- l"
+                android:textColor="#FFD54F"
+                android:textSize="20sp"
+            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/txtAutonomia"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Autonomia estimada: -- km"
+                android:textColor="#FFD54F"
+                android:textSize="22sp"
+            android:textStyle="bold" />
+        </LinearLayout>
+        <Button
+            android:id="@+id/btnZerarSessao"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="#0B2A3F"
+            android:minHeight="56dp"
+            android:text="ZERAR SESSÃO/VIAGEM"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Se o carro não informar o nível de combustível, informe aqui quantos litros você estima que restam no tanque:"
+            android:textColor="#B0BEC5"
+            android:textSize="15sp" />
+        <EditText
+            android:id="@+id/edtLitrosRestantesManual"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_input"
+            android:hint="Litros restantes (manual), ex.: 18,5"
+            android:inputType="numberDecimal"
+            android:minHeight="56dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#78909C"
+            android:textSize="18sp" />
+        <Button
+            android:id="@+id/btnSalvarLitrosManual"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#0B5FA5"
+            android:minHeight="56dp"
+            android:text="SALVAR LITROS RESTANTES"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/secFalhas"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="FALHAS (CÓDIGOS DTC)"
+            android:textColor="#29B6F6"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+        <Button
+            android:id="@+id/btnLerFalhas"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#0B5FA5"
+            android:minHeight="56dp"
+            android:text="LER FALHAS CONFIRMADAS"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+        <Button
+            android:id="@+id/btnLerPendentes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#0B2A3F"
+            android:minHeight="56dp"
+            android:text="LER FALHAS PENDENTES"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+        <Button
+            android:id="@+id/btnApagarFalhas"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#B3261E"
+            android:minHeight="56dp"
+            android:text="APAGAR FALHAS"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/txtFalhas"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_card"
+            android:padding="12dp"
+            android:text="Nenhuma leitura de falhas ainda. Conecte no carro e toque em LER FALHAS CONFIRMADAS."
+            android:textColor="#FFFFFF"
+            android:textSize="16sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/secAbastecimento"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="ABASTECIMENTOS"
+            android:textColor="#29B6F6"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Aceita vírgula ou ponto. Ex.: 40,5 litros, 6,34 por litro. Marque tanque cheio quando encher até o fim: é isso que permite a conta certa do consumo do tanque."
+            android:textColor="#B0BEC5"
+            android:textSize="14sp" />
+        <EditText
+            android:id="@+id/edtLitros"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_input"
+            android:hint="Litros abastecidos"
+            android:inputType="numberDecimal"
+            android:minHeight="56dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#78909C"
+            android:textSize="18sp" />
+        <EditText
+            android:id="@+id/edtPreco"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_input"
+            android:hint="Preço por litro (R$)"
+            android:inputType="numberDecimal"
+            android:minHeight="56dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#78909C"
+            android:textSize="18sp" />
+        <EditText
+            android:id="@+id/edtKm"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_input"
+            android:hint="KM do hodômetro"
+            android:inputType="numberDecimal"
+            android:minHeight="56dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#78909C"
+            android:textSize="18sp" />
+        <CheckBox
+            android:id="@+id/chkTanqueCheio"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="52dp"
+            android:text="Enchi o tanque até o fim"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp" />
+        <Button
+            android:id="@+id/btnAbastecer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#0B5FA5"
+            android:minHeight="56dp"
+            android:text="SALVAR ABASTECIMENTO"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/txtConsumoMedio"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card"
+            android:padding="12dp"
+            android:text="Consumo médio do tanque: ainda sem dados suficientes."
+            android:textColor="#69F0AE"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="HISTÓRICO DE ABASTECIMENTOS"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/txtHistorico"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_card"
+            android:padding="12dp"
+            android:text="Nenhum abastecimento salvo ainda."
+            android:textColor="#FFFFFF"
+            android:textSize="15sp" />
+        <Button
+            android:id="@+id/btnExcluirUltimo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#0B2A3F"
+            android:minHeight="56dp"
+            android:text="EXCLUIR ÚLTIMO REGISTRO"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+        <Button
+            android:id="@+id/btnLimparHistorico"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#3A0D0D"
+            android:minHeight="56dp"
+            android:text="APAGAR TODO O HISTÓRICO"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/secConfig"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="CONFIGURAÇÕES"
+            android:textColor="#29B6F6"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/txtConfigAtual"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_card"
+            android:padding="12dp"
+            android:text="Valores atuais: --"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Preço da gasolina e consumo de referência começam com os valores que você informou (R$ 6,34/litro e 14 km/l na estrada). São referência para a conta, editáveis — não são preço atual garantido. A capacidade do tanque é do seu carro: preencha para a autonomia usar o nível de combustível."
+            android:textColor="#B0BEC5"
+            android:textSize="14sp" />
+        <EditText
+            android:id="@+id/edtCfgPreco"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_input"
+            android:hint="Preço da gasolina (R$/litro), ex.: 6,34"
+            android:inputType="numberDecimal"
+            android:minHeight="56dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#78909C"
+            android:textSize="18sp" />
+        <EditText
+            android:id="@+id/edtCfgReferencia"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_input"
+            android:hint="Consumo de referência (km/l), ex.: 14"
+            android:inputType="numberDecimal"
+            android:minHeight="56dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#78909C"
+            android:textSize="18sp" />
+        <EditText
+            android:id="@+id/edtCfgTanque"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_input"
+            android:hint="Capacidade do tanque (litros), ex.: 50"
+            android:inputType="numberDecimal"
+            android:minHeight="56dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#78909C"
+            android:textSize="18sp" />
+        <Button
+            android:id="@+id/btnSalvarConfig"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#0B5FA5"
+            android:minHeight="56dp"
+            android:text="SALVAR CONFIGURAÇÕES"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="COMO CONECTAR"
+            android:textColor="#29B6F6"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="1. Plugue o ELM327 na porta OBD2 do carro e ligue a chave.\n2. No celular, abra Configurações &gt; Bluetooth e pareie o adaptador (geralmente OBDII ou ELM327) com PIN 1234 ou 0000.\n3. Volte aqui e toque em CONECTAR OBD2. Se houver mais de um adaptador pareado, o app mostra a lista para você escolher.\n4. Feche outros apps de OBD2 (Torque etc.): só um app por vez consegue falar com o adaptador.\n\nSegurança: não opere o app dirigindo. Apagar código de falha não conserta o defeito. Temperatura do motor em atenção a partir de 105 °C e crítica a partir de 115 °C: pare com segurança e procure um mecânico; o app não diagnostica a causa."
+            android:textColor="#B0BEC5"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="REGISTRO TÉCNICO (LOG)"
+            android:textColor="#29B6F6"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/txtLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="24dp"
+            android:background="@drawable/bg_card"
+            android:padding="12dp"
+            android:text="Log iniciado."
+            android:textColor="#90A4AE"
+            android:textSize="13sp" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>
