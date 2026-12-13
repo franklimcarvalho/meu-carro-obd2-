@@ -1,5 +1,7 @@
 package com.meucarro.obd2
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
@@ -24,20 +26,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
-import kotlin.math.max
-import kotlin.math.sin
 
 /**
  * Tela única do Meu Carro OBD2.
  *
  * - Conecta em adaptador ELM327 Bluetooth clássico já pareado (SPP/RFCOMM).
  * - Painel ao vivo, leitura/apagamento de falhas e abastecimento com histórico.
- * - Modo demonstração rotulado para testar sem o carro.
  */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var txtStatus: TextView
-    private lateinit var txtDemoBanner: TextView
     private lateinit var txtRpm: TextView
     private lateinit var txtVel: TextView
     private lateinit var txtTemp: TextView
@@ -52,7 +50,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var txtHistorico: TextView
     private lateinit var txtLog: TextView
     private lateinit var btnConectar: Button
-    private lateinit var btnDemo: Button
     private lateinit var edtLitros: EditText
     private lateinit var edtPreco: EditText
     private lateinit var edtKm: EditText
@@ -74,6 +71,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var txtLitrosRestantes: TextView
     private lateinit var txtAutonomia: TextView
     private lateinit var txtConfigAtual: TextView
+
+    // Painel estilo cluster (v1.2): medidores, barras e status pulsante
+    private lateinit var gaugeVelocidade: GaugeView
+    private lateinit var gaugeRotacao: GaugeView
+    private lateinit var barTemp: LevelBarView
+    private lateinit var barComb: LevelBarView
+    private lateinit var barCarga: LevelBarView
+    private lateinit var barAcelerador: LevelBarView
+    private lateinit var dotStatus: View
+    private lateinit var txtAutonomiaPainel: TextView
+    private var animadorPulso: ObjectAnimator? = null
     private lateinit var edtLitrosRestantesManual: EditText
     private lateinit var edtCfgPreco: EditText
     private lateinit var edtCfgReferencia: EditText
@@ -114,9 +122,6 @@ class MainActivity : AppCompatActivity() {
     private var painelRodando: Boolean = false
 
     @Volatile
-    private var demonstracaoRodando: Boolean = false
-
-    @Volatile
     private var operacaoFalhasRodando: Boolean = false
 
     private val formatoData = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR"))
@@ -129,7 +134,6 @@ class MainActivity : AppCompatActivity() {
         config = configStore.carregar()
 
         txtStatus = findViewById(R.id.txtStatus)
-        txtDemoBanner = findViewById(R.id.txtDemoBanner)
         txtRpm = findViewById(R.id.txtRpm)
         txtVel = findViewById(R.id.txtVel)
         txtTemp = findViewById(R.id.txtTemp)
@@ -144,7 +148,6 @@ class MainActivity : AppCompatActivity() {
         txtHistorico = findViewById(R.id.txtHistorico)
         txtLog = findViewById(R.id.txtLog)
         btnConectar = findViewById(R.id.btnConectar)
-        btnDemo = findViewById(R.id.btnDemo)
         edtLitros = findViewById(R.id.edtLitros)
         edtPreco = findViewById(R.id.edtPreco)
         edtKm = findViewById(R.id.edtKm)
@@ -168,6 +171,15 @@ class MainActivity : AppCompatActivity() {
         edtCfgPreco = findViewById(R.id.edtCfgPreco)
         edtCfgReferencia = findViewById(R.id.edtCfgReferencia)
         edtCfgTanque = findViewById(R.id.edtCfgTanque)
+        gaugeVelocidade = findViewById(R.id.gaugeVelocidade)
+        gaugeRotacao = findViewById(R.id.gaugeRotacao)
+        barTemp = findViewById(R.id.barTemp)
+        barComb = findViewById(R.id.barComb)
+        barCarga = findViewById(R.id.barCarga)
+        barAcelerador = findViewById(R.id.barAcelerador)
+        dotStatus = findViewById(R.id.dotStatus)
+        txtAutonomiaPainel = findViewById(R.id.txtAutonomiaPainel)
+        configurarMedidores()
 
         btnConectar.setOnClickListener { iniciarConexao() }
         findViewById<Button>(R.id.btnDesconectar).setOnClickListener { desconectar() }
@@ -178,14 +190,6 @@ class MainActivity : AppCompatActivity() {
             mostrarSecao(secAbastecimento)
         }
         findViewById<Button>(R.id.menuConfig).setOnClickListener { mostrarSecao(secConfig) }
-        btnDemo.setOnClickListener {
-            if (demonstracaoRodando) {
-                pararDemonstracao()
-            } else {
-                mostrarSecao(secPainel)
-                iniciarDemonstracao()
-            }
-        }
         findViewById<Button>(R.id.btnZerarSessao).setOnClickListener {
             zerarSessao()
             mostrarToast("Sessão/viagem zerada.")
@@ -204,13 +208,16 @@ class MainActivity : AppCompatActivity() {
         preencherCamposConfiguracao()
         atualizarHistoricoAbastecimento()
         atualizarAreaConsumo()
+        // Painel "acorda" ao abrir, como cluster ao ligar a chave.
+        gaugeVelocidade.post { varreduraPainel() }
         registrarLog("App pronto. Pareie o adaptador em Configurações > Bluetooth (PIN 1234 ou 0000) e toque em CONECTAR OBD2.")
     }
 
     override fun onDestroy() {
+        animadorPulso?.cancel()
+        animadorPulso = null
         geracao++
         painelRodando = false
-        demonstracaoRodando = false
         conectando = false
         cliente.fechar()
         super.onDestroy()
@@ -224,7 +231,65 @@ class MainActivity : AppCompatActivity() {
         for (atual in listOf(secPainel, secConsumo, secFalhas, secAbastecimento, secConfig)) {
             atual.visibility = if (atual === secao) View.VISIBLE else View.GONE
         }
+        atualizarMenuAtivo(secao)
         if (secao === secConsumo) atualizarAreaConsumo()
+    }
+
+    /** Destaca no menu em grade a seção aberta. */
+    private fun atualizarMenuAtivo(secao: View) {
+        val botoes = listOf(
+            secPainel to R.id.menuPainel,
+            secConsumo to R.id.menuConsumo,
+            secFalhas to R.id.menuFalhas,
+            secAbastecimento to R.id.menuAbastecimentos,
+            secConfig to R.id.menuConfig
+        )
+        for ((secaoDoBotao, idBotao) in botoes) {
+            findViewById<Button>(idBotao).setBackgroundResource(
+                if (secaoDoBotao === secao) R.drawable.bg_menu_ativo else R.drawable.bg_menu
+            )
+        }
+    }
+
+    /** Configura escalas dos medidores do cluster. */
+    private fun configurarMedidores() {
+        gaugeVelocidade.titulo = "VELOCIDADE"
+        gaugeVelocidade.unidade = "km/h"
+        gaugeVelocidade.valorMaximo = 200f
+        gaugeVelocidade.passoTick = 20f
+        gaugeVelocidade.casasDecimais = 0
+        gaugeVelocidade.mostrarZeroQuandoSemValor = true
+
+        gaugeRotacao.titulo = "ROTAÇÃO"
+        gaugeRotacao.unidade = "RPM x1000"
+        gaugeRotacao.valorMaximo = 8f
+        gaugeRotacao.passoTick = 1f
+        gaugeRotacao.faixaVermelhaInicio = 6f
+        gaugeRotacao.casasDecimais = 1
+        gaugeRotacao.mostrarZeroQuandoSemValor = true
+    }
+
+    /** Varredura inicial dos ponteiros, como painel ao ligar a chave. */
+    private fun varreduraPainel() {
+        if (!::gaugeVelocidade.isInitialized) return
+        gaugeVelocidade.varreduraInicial()
+        gaugeRotacao.varreduraInicial()
+    }
+
+    /** Alimenta os medidores com os mesmos dados dos textos do painel. */
+    private fun atualizarMedidores(velocidadeKmh: Int?, rpm: Int?) {
+        runOnUiThread {
+            if (!::gaugeVelocidade.isInitialized) return@runOnUiThread
+            gaugeVelocidade.setValor(velocidadeKmh?.toFloat())
+            gaugeRotacao.setValor(rpm?.let { it / 1000f })
+        }
+    }
+
+    /** Barra de nível percentual (null = indisponível, barra vazia). */
+    private fun atualizarBarraPercent(barra: LevelBarView, percent: Int?, corHex: String) {
+        runOnUiThread {
+            barra.setNivel(percent?.let { it / 100f }, Color.parseColor(corHex))
+        }
     }
 
     private fun preencherCamposConfiguracao() {
@@ -409,12 +474,9 @@ class MainActivity : AppCompatActivity() {
         definirTexto(
             txtConsumoInstantaneo,
             when {
-                instantaneo != null ->
-                    "Consumo instantâneo (estimativa): ${formatarDecimal(instantaneo, 1)} km/l"
-                mafSuportado == false ->
-                    "Consumo instantâneo: indisponível — o carro não informou MAF (PID 0110)"
-                else ->
-                    "Consumo instantâneo (estimativa): -- km/l (conecte e ande com o carro)"
+                instantaneo != null -> "${formatarDecimal(instantaneo, 1)} km/l"
+                mafSuportado == false -> "indisponível (sem MAF)"
+                else -> "-- km/l"
             }
         )
 
@@ -485,7 +547,8 @@ class MainActivity : AppCompatActivity() {
                 "Litros restantes (estimativa): -- l (informe a capacidade do tanque " +
                     "em Configurações, ou os litros restantes manualmente abaixo)"
             )
-            definirTexto(txtAutonomia, "Autonomia estimada: -- km")
+            definirTexto(txtAutonomia, "-- km")
+            definirTexto(txtAutonomiaPainel, "-- km")
         } else {
             val (litros, fonteLitros) = restantes
             definirTexto(
@@ -495,10 +558,11 @@ class MainActivity : AppCompatActivity() {
             val autonomiaKm = litros * consumoMedio
             definirTexto(
                 txtAutonomia,
-                "Autonomia estimada: ${formatarDecimal(autonomiaKm, 0)} km " +
+                "${formatarDecimal(autonomiaKm, 0)} km " +
                     "(${formatarDecimal(litros, 1)} l x ${formatarDecimal(consumoMedio, 1)} km/l, " +
-                    "$fonteConsumo). Estimativa: não confie até a última gota."
+                    "$fonteConsumo). Não confie até a última gota."
             )
+            definirTexto(txtAutonomiaPainel, "${formatarDecimal(autonomiaKm, 0)} km")
         }
     }
 
@@ -509,27 +573,48 @@ class MainActivity : AppCompatActivity() {
      */
     private fun atualizarTemperaturaMotor(tempMotorC: Int?) {
         runOnUiThread {
+            // Barra: escala de -40 °C (vazia) a 120 °C (cheia).
+            val fracaoTemp = tempMotorC?.let { (it + 40) / 160f }
             when {
                 tempMotorC == null -> {
-                    txtTemp.text = "Temperatura do motor: -- °C"
+                    txtTemp.text = "-- °C"
                     txtTemp.setTextColor(Color.parseColor("#FFB300"))
                     txtTemp.setBackgroundColor(Color.TRANSPARENT)
+                    if (::barTemp.isInitialized) {
+                        barTemp.setNivel(null, Color.parseColor("#29B6F6"))
+                    }
                 }
                 tempMotorC >= 115 -> {
-                    txtTemp.text = "Temperatura do motor: $tempMotorC °C — CRÍTICO! " +
-                        "Pare com segurança e procure um mecânico."
+                    txtTemp.text = "$tempMotorC °C — CRÍTICO! Pare com segurança."
                     txtTemp.setTextColor(Color.WHITE)
                     txtTemp.setBackgroundColor(Color.parseColor("#B3261E"))
+                    if (::barTemp.isInitialized) {
+                        barTemp.setNivel(fracaoTemp, Color.parseColor("#FF5252"))
+                    }
                 }
                 tempMotorC >= 105 -> {
-                    txtTemp.text = "Temperatura do motor: $tempMotorC °C — ATENÇÃO, temperatura alta."
-                    txtTemp.setTextColor(Color.parseColor("#1A1200"))
-                    txtTemp.setBackgroundColor(Color.parseColor("#FFB300"))
-                }
-                else -> {
-                    txtTemp.text = "Temperatura do motor: $tempMotorC °C"
+                    txtTemp.text = "$tempMotorC °C — ATENÇÃO"
                     txtTemp.setTextColor(Color.parseColor("#FFB300"))
                     txtTemp.setBackgroundColor(Color.TRANSPARENT)
+                    if (::barTemp.isInitialized) {
+                        barTemp.setNivel(fracaoTemp, Color.parseColor("#FFB300"))
+                    }
+                }
+                tempMotorC < 70 -> {
+                    txtTemp.text = "$tempMotorC °C"
+                    txtTemp.setTextColor(Color.parseColor("#29B6F6"))
+                    txtTemp.setBackgroundColor(Color.TRANSPARENT)
+                    if (::barTemp.isInitialized) {
+                        barTemp.setNivel(fracaoTemp, Color.parseColor("#29B6F6"))
+                    }
+                }
+                else -> {
+                    txtTemp.text = "$tempMotorC °C"
+                    txtTemp.setTextColor(Color.parseColor("#69F0AE"))
+                    txtTemp.setBackgroundColor(Color.TRANSPARENT)
+                    if (::barTemp.isInitialized) {
+                        barTemp.setNivel(fracaoTemp, Color.parseColor("#69F0AE"))
+                    }
                 }
             }
         }
@@ -590,7 +675,6 @@ class MainActivity : AppCompatActivity() {
             mostrarToast("Já está conectado. Toque em DESCONECTAR para encerrar.")
             return
         }
-        pararDemonstracao()
 
         val faltando = permissoesBluetoothFaltando()
         if (faltando.isNotEmpty()) {
@@ -743,6 +827,7 @@ class MainActivity : AppCompatActivity() {
                         },
                         if (inicializacao.centralRespondeu) COR_OK else COR_AVISO
                     )
+                    varreduraPainel()
                     registrarLog(inicializacao.mensagem)
                 } else {
                     definirStatus(inicializacao.mensagem, COR_ERRO)
@@ -761,7 +846,6 @@ class MainActivity : AppCompatActivity() {
         geracao++
         painelRodando = false
         conectando = false
-        pararDemonstracao()
         cliente.fechar()
         btnConectar.isEnabled = true
         definirStatus("Desconectado", COR_ERRO)
@@ -824,6 +908,7 @@ class MainActivity : AppCompatActivity() {
             txtVel,
             if (velocidade != null) "Velocidade: $velocidade km/h" else "Velocidade: -- km/h"
         )
+        atualizarMedidores(velocidade, rpm)
 
         val respTemp = cliente.enviar("0105")
         val tempMotor = if (respTemp.ok) ObdParser.temperaturaMotorC(respTemp.textoBruto) else null
@@ -844,17 +929,14 @@ class MainActivity : AppCompatActivity() {
         if (tensao != null) algumaResposta = true
         definirTexto(
             txtTensao,
-            if (tensao != null) "Tensão da bateria: ${formatarDecimal(tensao, 1)} V"
-            else "Tensão da bateria: -- V"
+            if (tensao != null) "${formatarDecimal(tensao, 1)} V" else "-- V"
         )
 
         val respCarga = cliente.enviar("0104")
         val carga = if (respCarga.ok) ObdParser.cargaMotorPercent(respCarga.textoBruto) else null
         if (carga != null) algumaResposta = true
-        definirTexto(
-            txtCarga,
-            if (carga != null) "Carga do motor: $carga %" else "Carga do motor: -- %"
-        )
+        definirTexto(txtCarga, if (carga != null) "$carga %" else "-- %")
+        atualizarBarraPercent(barCarga, carga, "#29B6F6")
 
         val respAcelerador = cliente.enviar("0111")
         val acelerador = if (respAcelerador.ok) {
@@ -863,19 +945,13 @@ class MainActivity : AppCompatActivity() {
             null
         }
         if (acelerador != null) algumaResposta = true
-        definirTexto(
-            txtAcelerador,
-            if (acelerador != null) "Acelerador: $acelerador %" else "Acelerador: -- %"
-        )
+        definirTexto(txtAcelerador, if (acelerador != null) "$acelerador %" else "-- %")
+        atualizarBarraPercent(barAcelerador, acelerador, "#69F0AE")
 
         val respTempAr = cliente.enviar("010F")
         val tempAr = if (respTempAr.ok) ObdParser.temperaturaArC(respTempAr.textoBruto) else null
         if (tempAr != null) algumaResposta = true
-        definirTexto(
-            txtTempAr,
-            if (tempAr != null) "Temperatura do ar de admissão: $tempAr °C"
-            else "Temperatura do ar de admissão: -- °C"
-        )
+        definirTexto(txtTempAr, if (tempAr != null) "$tempAr °C" else "-- °C")
 
         val respComb = cliente.enviar("012F")
         val combustivel = if (respComb.ok) {
@@ -887,8 +963,12 @@ class MainActivity : AppCompatActivity() {
         ultimoNivelCombustivelPercent = combustivel
         definirTexto(
             txtComb,
-            if (combustivel != null) "Nível de combustível: $combustivel %"
-            else "Nível de combustível: -- % (carro pode não informar)"
+            if (combustivel != null) "$combustivel %" else "-- % (não informado)"
+        )
+        atualizarBarraPercent(
+            barComb,
+            combustivel,
+            if (combustivel != null && combustivel <= 15) "#FF5252" else "#FFD54F"
         )
 
         val respMaf = cliente.enviar("0110")
@@ -901,12 +981,9 @@ class MainActivity : AppCompatActivity() {
         definirTexto(
             txtConsumo,
             when {
-                consumo != null ->
-                    "Consumo instantâneo (estimativa): ${formatarDecimal(consumo, 1)} km/l"
-                maf == null ->
-                    "Consumo instantâneo (estimativa): -- km/l (carro pode não informar MAF)"
-                else ->
-                    "Consumo instantâneo (estimativa): -- km/l (só em movimento)"
+                consumo != null -> "${formatarDecimal(consumo, 1)} km/l"
+                maf == null -> "-- km/l"
+                else -> "-- km/l"
             }
         )
 
@@ -921,83 +998,18 @@ class MainActivity : AppCompatActivity() {
         ultimoInstanteAmostraMs = 0L
         definirTexto(txtRpm, "Rotação: -- RPM")
         definirTexto(txtVel, "Velocidade: -- km/h")
+        atualizarMedidores(null, null)
         atualizarTemperaturaMotor(null)
-        definirTexto(txtTensao, "Tensão da bateria: -- V")
-        definirTexto(txtCarga, "Carga do motor: -- %")
-        definirTexto(txtAcelerador, "Acelerador: -- %")
-        definirTexto(txtTempAr, "Temperatura do ar de admissão: -- °C")
-        definirTexto(txtComb, "Nível de combustível: -- %")
-        definirTexto(txtConsumo, "Consumo instantâneo (estimativa): -- km/l")
+        definirTexto(txtTensao, "-- V")
+        definirTexto(txtCarga, "-- %")
+        atualizarBarraPercent(barCarga, null, "#29B6F6")
+        definirTexto(txtAcelerador, "-- %")
+        atualizarBarraPercent(barAcelerador, null, "#69F0AE")
+        definirTexto(txtTempAr, "-- °C")
+        definirTexto(txtComb, "-- %")
+        atualizarBarraPercent(barComb, null, "#FFD54F")
+        definirTexto(txtConsumo, "-- km/l")
         atualizarAreaConsumo()
-    }
-
-    // ------------------------------------------------------------------
-    // Modo demonstração
-    // ------------------------------------------------------------------
-
-    private fun iniciarDemonstracao() {
-        if (cliente.conectado || conectando) {
-            mostrarToast("Desconecte do adaptador antes de usar a demonstração.")
-            return
-        }
-        if (demonstracaoRodando) return
-        zerarSessao()
-        demonstracaoRodando = true
-        val minhaGeracao = ++geracao
-        txtDemoBanner.visibility = View.VISIBLE
-        btnDemo.text = "PARAR DEMONSTRAÇÃO"
-        definirStatus("DEMONSTRAÇÃO — dados simulados", COR_AVISO)
-        registrarLog("Modo demonstração ligado: nenhum dado vem do carro.")
-
-        thread(name = "obd2-demo") {
-            val inicio = System.currentTimeMillis()
-            while (demonstracaoRodando && minhaGeracao == geracao) {
-                val segundos = (System.currentTimeMillis() - inicio) / 1000.0
-                val velocidade = max(0, (42 + 38 * sin(segundos / 6.0)).toInt())
-                val rpm = 900 + velocidade * 32 + (120 * sin(segundos * 2.1)).toInt()
-                val tempMotor = minOf(92, 55 + (segundos * 1.2).toInt())
-                val carga = (25 + velocidade / 2).coerceIn(0, 100)
-                val acelerador = (18 + velocidade / 2).coerceIn(0, 100)
-                val mafSimulado = 6.0 + velocidade * 0.28
-                val consumo = ObdParser.consumoEstimadoKmPorLitro(mafSimulado, velocidade)
-
-                definirTexto(txtRpm, "Rotação: $rpm RPM")
-                definirTexto(txtVel, "Velocidade: $velocidade km/h")
-                atualizarTemperaturaMotor(tempMotor)
-                definirTexto(txtTensao, "Tensão da bateria: 13,8 V")
-                definirTexto(txtCarga, "Carga do motor: $carga %")
-                definirTexto(txtAcelerador, "Acelerador: $acelerador %")
-                definirTexto(txtTempAr, "Temperatura do ar de admissão: 34 °C")
-                ultimoNivelCombustivelPercent = 62
-                definirTexto(txtComb, "Nível de combustível: 62 %")
-                definirTexto(
-                    txtConsumo,
-                    if (consumo != null) {
-                        "Consumo instantâneo (estimativa): ${formatarDecimal(consumo, 1)} km/l"
-                    } else {
-                        "Consumo instantâneo (estimativa): -- km/l (só em movimento)"
-                    }
-                )
-                registrarAmostraSessao(velocidade, mafSimulado)
-                try {
-                    Thread.sleep(700)
-                } catch (e: InterruptedException) {
-                    break
-                }
-            }
-        }
-    }
-
-    /** Chamado sempre da thread da tela (botões e fluxo de conexão). */
-    private fun pararDemonstracao() {
-        if (!demonstracaoRodando) return
-        demonstracaoRodando = false
-        geracao++
-        txtDemoBanner.visibility = View.GONE
-        btnDemo.text = "DEMONSTRAÇÃO"
-        definirStatus("Desconectado", COR_ERRO)
-        limparPainel()
-        registrarLog("Modo demonstração desligado.")
     }
 
     // ------------------------------------------------------------------
@@ -1007,18 +1019,8 @@ class MainActivity : AppCompatActivity() {
     private fun lerFalhas(modo: Int) {
         val rotulo = if (modo == 7) "pendentes" else "confirmadas"
 
-        if (demonstracaoRodando) {
-            definirTexto(
-                txtFalhas,
-                "DEMONSTRAÇÃO — falhas simuladas ($rotulo):\n" +
-                    "• P0300 — ${DtcDictionary.descricao("P0300")}\n" +
-                    "• P0171 — ${DtcDictionary.descricao("P0171")}\n" +
-                    "Isto é só um exemplo de tela; nenhum código foi lido do carro."
-            )
-            return
-        }
         if (!cliente.conectado) {
-            mostrarToast("Conecte no adaptador primeiro (ou use o modo demonstração).")
+            mostrarToast("Conecte no adaptador primeiro.")
             return
         }
         if (operacaoFalhasRodando) {
@@ -1065,8 +1067,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Apagar falhas pede confirmação duas vezes, com o aviso completo. */
     private fun confirmarApagarFalhas() {
-        if (!demonstracaoRodando && !cliente.conectado) {
-            mostrarToast("Conecte no adaptador primeiro (ou use o modo demonstração).")
+        if (!cliente.conectado) {
+            mostrarToast("Conecte no adaptador primeiro.")
             return
         }
         AlertDialog.Builder(this)
@@ -1091,13 +1093,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun apagarFalhas() {
-        if (demonstracaoRodando) {
-            definirTexto(
-                txtFalhas,
-                "DEMONSTRAÇÃO: nenhum comando foi enviado e nada foi apagado no carro."
-            )
-            return
-        }
         if (operacaoFalhasRodando) {
             mostrarToast("Já há uma operação de falhas em andamento. Aguarde.")
             return
@@ -1255,6 +1250,35 @@ class MainActivity : AppCompatActivity() {
         runOnUiThread {
             txtStatus.text = texto
             txtStatus.setTextColor(Color.parseColor(corHex))
+            if (::dotStatus.isInitialized) {
+                dotStatus.setBackgroundResource(
+                    when (corHex) {
+                        COR_OK -> R.drawable.bg_dot_ok
+                        COR_AVISO -> R.drawable.bg_dot_aviso
+                        else -> R.drawable.bg_dot_erro
+                    }
+                )
+                atualizarPulsoStatus(corHex == COR_OK || corHex == COR_AVISO)
+            }
+        }
+    }
+
+    /** Ponto de status pulsante quando conectado ou conectando. */
+    private fun atualizarPulsoStatus(pulsar: Boolean) {
+        if (!pulsar) {
+            animadorPulso?.cancel()
+            animadorPulso = null
+            dotStatus.alpha = 1f
+            dotStatus.scaleX = 1f
+            dotStatus.scaleY = 1f
+            return
+        }
+        if (animadorPulso?.isRunning == true) return
+        animadorPulso = ObjectAnimator.ofFloat(dotStatus, View.ALPHA, 1f, 0.35f).apply {
+            duration = 700L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            start()
         }
     }
 
