@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone vetorial: velocímetro azul neon sobre fundo escuro (sem binários). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Arco do velocímetro -->
+    <path
+        android:pathData="M22,78 A36,36 0 1,1 86,78"
+        android:strokeWidth="7"
+        android:strokeColor="#29B6F6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+    <!-- Ponteiro -->
+    <path
+        android:pathData="M54,66 L76,40"
+        android:strokeWidth="6"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+    <!-- Centro do ponteiro -->
+    <path
+        android:pathData="M54,59 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0"
+        android:fillColor="#29B6F6" />
+
+    <!-- Base -->
+    <path
+        android:pathData="M30,88 L78,88"
+        android:strokeWidth="6"
+        android:strokeColor="#29B6F6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>
