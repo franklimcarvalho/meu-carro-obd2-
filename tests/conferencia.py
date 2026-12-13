@@ -64,6 +64,7 @@ arquivos_esperados = [
     "app/src/main/res/drawable/ic_falhas.xml",
     "app/src/main/res/drawable/ic_abastecimento.xml",
     "app/src/main/res/drawable/ic_config.xml",
+    "app/src/main/res/drawable/ic_relatorio.xml",
     "app/src/main/res/drawable/ic_launcher_legacy.xml",
     "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
     "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
@@ -86,6 +87,7 @@ conferir(
         "LevelBarView.kt",
         "MainActivity.kt",
         "ObdParser.kt",
+        "TripReportStore.kt",
     ],
     "arquivos Kotlin esperados presentes",
 )
@@ -218,8 +220,8 @@ print("== Gradle do projeto ==")
 build_app = ler("app/build.gradle")
 conferir("namespace 'com.meucarro.obd2'" in build_app, "namespace com.meucarro.obd2")
 conferir("minSdk 24" in build_app and "targetSdk 34" in build_app, "minSdk 24 / targetSdk 34")
-conferir("versionCode 3" in build_app, "versionCode incrementado para 3")
-conferir('versionName "1.2"' in build_app, "versionName 1.2")
+conferir("versionCode 4" in build_app, "versionCode incrementado para 4")
+conferir('versionName "1.3"' in build_app, "versionName 1.3")
 conferir("viewBinding" not in build_app, "sem viewBinding não usado")
 conferir("material" not in build_app, "sem dependência Material não usada")
 conferir(
@@ -273,6 +275,28 @@ exigencias = {
     "alerta temperatura atenção 105": ">= 105",
     "alerta temperatura crítico 115": ">= 115",
     "menu Consumo/Tanque": "menuConsumo",
+    "menu Relatório (6a opção)": "menuRelatorio",
+    "seção do relatório": "secRelatorio",
+    "botão relatório final no painel": "btnRelatorioFinalPainel",
+    "botão relatório final em consumo": "btnRelatorioFinalConsumo",
+    "coleta de estatísticas da sessão": "registrarEstatisticasSessao",
+    "sessão válida para relatório": "sessaoValidaParaRelatorio",
+    "montagem do relatório atual": "montarRelatorioAtual",
+    "finalizar viagem com confirmação": "finalizarViagemComConfirmacao",
+    "relatório automático ao desconectar": "Relatório final da viagem gerado e salvo",
+    "sem viagem registrada (mensagem honesta)": "Ainda não há viagem registrada",
+    "histórico de relatórios salvo": "relatorios_viagem",
+    "limite de 50 relatórios": "LIMITE_RELATORIOS = 50",
+    "excluir relatório com confirmação": "confirmarExcluirRelatorio",
+    "compartilhar relatório por Intent": "Intent.ACTION_SEND",
+    "copiar relatório": "ClipData.newPlainText",
+    "comparação com a referência": "textoComparacaoReferencia",
+    "contas do relatório (TripMath)": "object TripMath",
+    "km/l do relatório": "fun kmPorLitro",
+    "gasto do relatório": "fun gastoReais",
+    "velocidade média do relatório": "fun velocidadeMediaKmh",
+    "combustível inicial/final da sessão": "combustivelInicialSessaoPercent",
+    "temperatura máxima da sessão": "temperaturaMaximaSessaoC",
     "log com limite de tamanho": "LIMITE_LOG_CARACTERES",
     "limpeza no onDestroy": "override fun onDestroy",
 }
@@ -362,6 +386,22 @@ conferir(abs(420 / 30 - 14.0) < 1e-9, "consumo do tanque: 420 km / 30 l = 14 km/
 # Autonomia: 20 l x 14 km/l = 280 km; custo por km: 6,34 / 14 = R$ 0,45
 conferir(20 * 14 == 280, "autonomia: 20 l x 14 km/l = 280 km")
 conferir(abs(6.34 / 14 - 0.45) < 0.01, "custo por km: R$ 6,34 / 14 km/l = ~R$ 0,45/km")
+# Relatório final: 84 km com 6 l = 14 km/l; gasto 6 x 6,34 = R$ 38,04;
+# custo por km 38,04 / 84 = R$ 0,45; velocidade média 84 km em 1,5 h = 56 km/h
+conferir(abs(84 / 6 - 14.0) < 1e-9, "relatório km/l: 84 km / 6 l = 14 km/l")
+conferir(abs(6 * 6.34 - 38.04) < 1e-9, "relatório gasto: 6 l x R$ 6,34 = R$ 38,04")
+conferir(abs(38.04 / 84 - 0.45) < 0.01, "relatório custo/km: R$ 38,04 / 84 km = ~R$ 0,45/km")
+conferir(abs(84 / 1.5 - 56.0) < 1e-9, "relatório velocidade média: 84 km / 1,5 h = 56 km/h")
+# Comparação: 70 km a 10 km/l gasta 7 l = R$ 44,38; na referência de
+# 14 km/l seriam 5 l = R$ 31,70 (R$ 12,68 a menos)
+conferir(abs(70 / 7 - 10.0) < 1e-9, "relatório abaixo da referência: 70 km / 7 l = 10 km/l")
+conferir(abs(70 / 14 * 6.34 - 31.70) < 1e-9, "gasto na referência: 70 km / 14 km/l x R$ 6,34 = R$ 31,70")
+conferir(abs(7 * 6.34 - 70 / 14 * 6.34 - 12.68) < 1e-9, "diferença para a referência: R$ 12,68")
+# Sem MAF (litros desconhecidos) não há km/l nem gasto: conta devolve null
+conferir(
+    "val litros = litrosEstimados ?: return null" in codigo_kotlin,
+    "sem litros estimados, km/l e gasto ficam indisponíveis (null)",
+)
 
 print()
 if falhas:
