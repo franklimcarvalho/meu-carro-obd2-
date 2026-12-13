@@ -1,1 +1,131 @@
-# meu-carro-obd2-
+# Meu Carro OBD2 — ELM327 Bluetooth clássico
+
+Aplicativo Android (Kotlin) para adaptador **ELM327 Bluetooth clássico**
+(aquele que pareia com PIN **1234** ou **0000**). Ele conversa com o
+adaptador pelo perfil serial do Bluetooth (RFCOMM/SPP), a partir de um
+dispositivo **já pareado** no celular.
+
+> Este projeto ainda **não foi testado no carro**. O build é gerado pelo
+> GitHub Actions e a leitura real só se confirma com o adaptador plugado,
+> a chave ligada e o celular pareado.
+
+## O que o app faz
+
+Menu inicial em grade, identidade própria (preto/azul neon):
+
+- **Painel** — temperatura do motor em destaque (atenção a partir de
+  105 °C, crítico a partir de 115 °C, sem diagnosticar causa), rotação,
+  velocidade, tensão da bateria, carga do motor, acelerador, temperatura
+  do ar de admissão, nível de combustível e consumo instantâneo estimado.
+- **Consumo / Tanque** — consumo instantâneo e médio da sessão/viagem em
+  km/l (estimativa via MAF; se o carro não informar MAF, mostra
+  indisponível), distância e litros estimados da sessão, custo estimado
+  da sessão, custo por km, consumo médio do tanque pelos abastecimentos,
+  litros restantes estimados e autonomia estimada em km. Cada número diz
+  de onde veio a conta; estimativa nunca é apresentada como medição exata.
+- **Falhas DTC** — leitura de falhas confirmadas (modo 03) e pendentes
+  (modo 07), com dicionário offline em português dos códigos mais comuns.
+  Código fora do dicionário é mostrado sem inventar significado. Apagar
+  falhas (modo 04) só com confirmação dupla.
+- **Abastecimentos** — histórico salvo no aparelho, aceita vírgula ou
+  ponto, marcação de tanque cheio, exclusão de registro e consumo médio
+  tanque cheio a tanque cheio quando há dados suficientes.
+- **Demonstração** — dados simulados e rotulados, para testar as telas
+  sem o carro.
+- **Configurações / Ajuda** — preço da gasolina, consumo de referência e
+  capacidade do tanque editáveis, instruções de conexão e log técnico.
+
+### Valores padrão (editáveis)
+
+- Gasolina: **R$ 6,34/litro** e consumo de referência **14 km/l** —
+  valores informados pelo Franklim, usados como referência de conta.
+  Não são preço atual garantido; ajuste em Configurações quando mudar.
+- Capacidade do tanque: começa **sem valor**, para preencher com a do
+  carro. Sem ela (ou sem nível de combustível do carro), os litros
+  restantes podem ser informados manualmente na tela Consumo/Tanque.
+
+## Como gerar o APK pelo GitHub Actions
+
+Este repositório **não tem gradle wrapper** (o `gradlew` antigo era um
+script falso e foi removido). O workflow instala o Gradle 8.5, compatível
+com o Android Gradle Plugin 8.2.2 e o JDK 17 do projeto.
+
+1. Envie todos os arquivos deste projeto para o repositório
+   `franklimcarvalho/meu-carro-obd2-` (branch `main`).
+2. No GitHub, abra a aba **Actions**. O workflow **Build APK** roda
+   sozinho a cada push; também dá para rodar manualmente em
+   **Build APK > Run workflow**.
+3. Quando terminar verde, abra a execução e baixe o artefato
+   **app-debug-apk** (contém `app-debug.apk`). O artefato fica disponível
+   por 30 dias.
+4. Se ficar vermelho, abra o passo que falhou e copie o erro: é ele que
+   diz o que corrigir. Não presuma que compilou sem ver o passo verde.
+
+Para compilar no computador (opcional): JDK 17 + Gradle 8.5 instalados,
+depois `gradle assembleDebug`. O APK sai em
+`app/build/outputs/apk/debug/app-debug.apk`.
+
+## Como instalar no celular
+
+1. Passe o `app-debug.apk` para o celular e toque nele.
+2. O Android vai pedir permissão para instalar de **fontes desconhecidas**
+   (instalar aplicativos desconhecidos) para o app que abriu o arquivo
+   (Arquivos, navegador etc.). Permita só para essa instalação.
+3. É um APK de depuração (debug), sem assinatura de loja: serve para uso
+   próprio e teste, não para publicar na Play Store.
+
+## Como parear e usar
+
+1. Plugue o ELM327 na porta OBD2 do carro e ligue a chave (ou o motor).
+2. No celular: **Configurações > Bluetooth**, toque no adaptador
+   (geralmente **OBDII** ou **ELM327**) e informe o PIN **1234** ou **0000**.
+3. Abra o app e toque em **CONECTAR OBD2**. Se houver mais de um
+   adaptador pareado, o app mostra a lista para escolher.
+4. Feche outros apps de OBD2 (Torque, Car Scanner etc.): só um app por
+   vez consegue falar com o adaptador.
+5. No Android 12 ou superior, o app pede a permissão de Bluetooth na
+   primeira conexão; sem ela, não consegue falar com o adaptador.
+
+## Limites honestos
+
+- **Não testado ainda no carro do Franklim.** Clones de ELM327 variam;
+  se a conexão falhar, o log técnico em Configurações/Ajuda mostra onde
+  parou (socket, ATZ, protocolo ou central sem resposta).
+- Nem todo carro informa **nível de combustível (PID 012F)** nem **massa
+  de ar/MAF (PID 0110)**. Sem MAF, consumo instantâneo e da sessão ficam
+  indisponíveis — o app não inventa número. Sem nível, use os litros
+  restantes manuais para a autonomia.
+- Consumo por MAF é **estimativa calculada para gasolina**
+  (ar/combustível 14,7:1). Em carro flex rodando com etanol, o número
+  real muda.
+- Autonomia é estimativa (litros restantes x consumo médio). Não confie
+  até a última gota.
+- O dicionário de falhas cobre os códigos mais comuns; código específico
+  do fabricante pode não estar cadastrado e é mostrado como tal.
+- Apagar código de falha **não conserta o defeito** e zera os dados de
+  prontidão da central.
+
+## Segurança
+
+- Não opere o app dirigindo.
+- Temperatura do motor em atenção (≥ 105 °C) ou crítica (≥ 115 °C):
+  pare com segurança e procure um mecânico. O app não diagnostica a causa.
+- Anote ou fotografe os códigos de falha antes de apagar.
+
+## Estrutura do projeto
+
+```
+app/src/main/java/com/meucarro/obd2/
+  MainActivity.kt     tela, menu, painel, consumo, falhas, abastecimento
+  Elm327Client.kt     socket SPP, leitura até o prompt ">", timeouts, erros
+  ObdParser.kt        conversão de PIDs e decodificação de DTC
+  DtcDictionary.kt    dicionário offline de códigos em português
+  FuelStore.kt        histórico de abastecimentos e conta de consumo
+  ConfigStore.kt      preço, referência, tanque e litros manuais
+app/src/main/res/     layout, tema preto/azul neon e ícone vetorial
+.github/workflows/    build do APK no GitHub Actions (Gradle 8.5)
+tests/conferencia.py  conferência estática do projeto (sem Android SDK)
+docs/CHECKLIST.md     o que foi conferido e o que só o build/carro confirma
+```
+
+Versão do app: 1.1 (versionCode 2). Android mínimo: 7.0 (API 24).
