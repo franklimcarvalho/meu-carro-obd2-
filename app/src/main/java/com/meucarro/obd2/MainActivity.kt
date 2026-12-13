@@ -12,8 +12,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -34,10 +36,13 @@ import kotlin.concurrent.thread
 /**
  * Tela única do Meu Carro OBD2.
  *
- * - Conecta em adaptador ELM327 Bluetooth clássico já pareado (SPP/RFCOMM).
- * - Painel ao vivo, leitura/apagamento de falhas e abastecimento com histórico.
+ * - A conexão com o ELM327 Bluetooth clássico, o loop de leitura e as
+ *   estatísticas da viagem vivem no [ObdService] (segundo plano, v1.4):
+ *   minimizar/fechar esta tela NÃO desconecta nem zera a contagem.
+ * - Esta tela é só uma janela para o estado do serviço, mais falhas,
+ *   abastecimento, relatório e configurações.
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
 
     private lateinit var txtStatus: TextView
     private lateinit var txtRpm: TextView
@@ -75,6 +80,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var txtConsumoTanque: TextView
     private lateinit var txtLitrosRestantes: TextView
     private lateinit var txtAutonomia: TextView
+    private lateinit var txtMotivoConsumo: TextView
     private lateinit var txtConfigAtual: TextView
 
     // Painel estilo cluster (v1.2): medidores, barras e status pulsante
@@ -117,67 +123,19 @@ class MainActivity : AppCompatActivity() {
     private var relatorioExibido: TripReport? = null
     private var exibindoViagemAtual: Boolean = false
 
-    private val cliente = Elm327Client { mensagem -> registrarLog(mensagem) }
     private lateinit var fuelStore: FuelStore
     private lateinit var configStore: ConfigStore
     private var config: AppConfig = AppConfig()
 
-    // Sessão/viagem: distância e combustível estimado integrados no tempo.
+    /** Último estado publicado pelo serviço em segundo plano. */
     @Volatile
-    private var distanciaSessaoKm: Double = 0.0
+    private var estadoAtual: EstadoObd = EstadoObd()
 
-    @Volatile
-    private var litrosSessao: Double = 0.0
+    /** Adaptador aguardando a resposta da permissão de notificação. */
+    private var dispositivoAguardandoNotificacao: BluetoothDevice? = null
 
-    @Volatile
-    private var ultimoInstanteAmostraMs: Long = 0L
-
-    @Volatile
-    private var ultimoConsumoInstantaneo: Double? = null
-
-    @Volatile
-    private var mafSuportado: Boolean? = null
-
-    @Volatile
-    private var ultimoNivelCombustivelPercent: Int? = null
-
-    // Estatísticas da sessão para o relatório final (desde a conexão).
-    @Volatile
-    private var inicioSessaoMillis: Long = 0L
-
-    @Volatile
-    private var mafVistoNaSessao: Boolean = false
-
-    @Volatile
-    private var velocidadeMaximaSessaoKmh: Int? = null
-
-    @Volatile
-    private var rotacaoMaximaSessaoRpm: Int? = null
-
-    @Volatile
-    private var temperaturaMaximaSessaoC: Int? = null
-
-    @Volatile
-    private var tensaoMinimaSessaoV: Double? = null
-
-    @Volatile
-    private var tensaoMaximaSessaoV: Double? = null
-
-    @Volatile
-    private var combustivelInicialSessaoPercent: Int? = null
-
-    @Volatile
-    private var combustivelFinalSessaoPercent: Int? = null
-
-    /** Contador de geração: invalida loops antigos ao desconectar/reconectar. */
-    @Volatile
-    private var geracao: Int = 0
-
-    @Volatile
-    private var conectando: Boolean = false
-
-    @Volatile
-    private var painelRodando: Boolean = false
+    /** Último relatório final já mostrado nesta tela (evita repetir). */
+    private var ultimoRelatorioMostradoId: Long = 0L
 
     @Volatile
     private var operacaoFalhasRodando: Boolean = false
@@ -226,6 +184,7 @@ class MainActivity : AppCompatActivity() {
         txtConsumoTanque = findViewById(R.id.txtConsumoTanque)
         txtLitrosRestantes = findViewById(R.id.txtLitrosRestantes)
         txtAutonomia = findViewById(R.id.txtAutonomia)
+        txtMotivoConsumo = findViewById(R.id.txtMotivoConsumo)
         txtConfigAtual = findViewById(R.id.txtConfigAtual)
         edtLitrosRestantesManual = findViewById(R.id.edtLitrosRestantesManual)
         edtCfgPreco = findViewById(R.id.edtCfgPreco)
@@ -284,8 +243,11 @@ class MainActivity : AppCompatActivity() {
         btnCopiarRelatorio.setOnClickListener { copiarRelatorio() }
         btnExcluirRelatorio.setOnClickListener { confirmarExcluirRelatorio() }
         findViewById<Button>(R.id.btnZerarSessao).setOnClickListener {
-            zerarSessao()
+            ObdService.zerarSessao()
             mostrarToast("Sessão/viagem zerada.")
+        }
+        findViewById<Button>(R.id.btnAbrirConfiguracoesApp).setOnClickListener {
+            abrirConfiguracoesDoApp()
         }
         findViewById<Button>(R.id.btnSalvarLitrosManual).setOnClickListener {
             salvarLitrosRestantesManual()
@@ -299,21 +261,73 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnLimparHistorico).setOnClickListener { confirmarLimparHistorico() }
 
         preencherCamposConfiguracao()
-        prepararSecaoRelatorio()
         atualizarHistoricoAbastecimento()
-        atualizarAreaConsumo()
+        // Liga a tela ao serviço: se já estava conectado em segundo
+        // plano, mostra na hora os valores e a viagem em andamento.
+        ObdService.registrarOuvinte(this)
+        aplicarEstado(ObdService.estadoAtual(), primeiraAplicacao = true)
+        prepararSecaoRelatorio()
         // Painel "acorda" ao abrir, como cluster ao ligar a chave.
         gaugeVelocidade.post { varreduraPainel() }
-        registrarLog("App pronto. Pareie o adaptador em Configurações > Bluetooth (PIN 1234 ou 0000) e toque em CONECTAR OBD2.")
+        retomarSessaoSeNecessario()
+        if (!ObdService.estaRodando()) {
+            registrarLog(
+                "App pronto. Pareie o adaptador em Configurações > Bluetooth " +
+                    "(PIN 1234 ou 0000) e toque em CONECTAR OBD2. Conectado, " +
+                    "pode minimizar ou apagar a tela: a leitura continua em " +
+                    "segundo plano sem desconectar."
+            )
+        }
+    }
+
+    /**
+     * Se havia viagem ativa e o Android matou o processo, retoma a
+     * conexão no mesmo adaptador com a contagem restaurada. Desconexão
+     * manual limpa a sessão gravada, então aqui nada é retomado à toa.
+     */
+    private fun retomarSessaoSeNecessario() {
+        if (ObdService.estaRodando()) return
+        val salva = ObdService.sessaoPersistida(this) ?: return
+        registrarLog(
+            "Viagem em andamento encontrada: retomando a conexão em " +
+                "${salva.nome} sem zerar a contagem."
+        )
+        definirStatus("Retomando conexão em ${salva.nome}...", COR_AVISO)
+        ObdService.iniciar(this, salva.endereco, salva.nome, restaurarSessao = true)
+    }
+
+    /** Abre as configurações do app (notificação/bateria) no Android. */
+    private fun abrirConfiguracoesDoApp() {
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        } catch (e: Exception) {
+            mostrarToast(
+                "Abra Configurações > Aplicativos > Meu Carro OBD2 para " +
+                    "permitir notificações e liberar a bateria."
+            )
+            registrarLog("Abrir configurações do app falhou: ${e.message}")
+        }
+    }
+
+    /** Estado novo vindo do serviço (pode vir de outra thread). */
+    override fun aoMudarEstado(estado: EstadoObd) {
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            aplicarEstado(estado, primeiraAplicacao = false)
+        }
     }
 
     override fun onDestroy() {
+        // Fechar a tela NÃO desconecta: conexão e viagem continuam no
+        // serviço em segundo plano. Aqui só soltamos a tela do serviço.
         animadorPulso?.cancel()
         animadorPulso = null
-        geracao++
-        painelRodando = false
-        conectando = false
-        cliente.fechar()
+        ObdService.removerOuvinte(this)
         super.onDestroy()
     }
 
@@ -452,6 +466,7 @@ class MainActivity : AppCompatActivity() {
             capacidadeTanqueLitros = tanqueOk
         )
         configStore.salvar(config)
+        ObdService.atualizarAposConfiguracao()
         atualizarTextoConfigAtual()
         atualizarAreaConsumo()
         mostrarToast("Configurações salvas.")
@@ -481,69 +496,14 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun zerarSessao() {
-        distanciaSessaoKm = 0.0
-        litrosSessao = 0.0
-        ultimoInstanteAmostraMs = 0L
-        mafVistoNaSessao = false
-        velocidadeMaximaSessaoKmh = null
-        rotacaoMaximaSessaoRpm = null
-        temperaturaMaximaSessaoC = null
-        tensaoMinimaSessaoV = null
-        tensaoMaximaSessaoV = null
-        combustivelInicialSessaoPercent = null
-        combustivelFinalSessaoPercent = null
-        // Conectado, a nova contagem da viagem começa agora; desconectado,
-        // só começa quando conectar de verdade.
-        inicioSessaoMillis = if (cliente.conectado) System.currentTimeMillis() else 0L
-        atualizarAreaConsumo()
-    }
-
-    /**
-     * Integra distância e combustível estimado da sessão/viagem a partir de
-     * velocidade e MAF. Sem MAF não há fluxo para integrar: a distância
-     * continua contando, mas litros/consumo da sessão ficam indisponíveis,
-     * sem inventar número.
-     */
-    private fun registrarAmostraSessao(velocidadeKmh: Int?, mafGramasPorSegundo: Double?) {
-        val agora = System.currentTimeMillis()
-        val anterior = ultimoInstanteAmostraMs
-        ultimoInstanteAmostraMs = agora
-        mafSuportado = mafGramasPorSegundo != null
-        if (mafGramasPorSegundo != null) mafVistoNaSessao = true
-        ultimoConsumoInstantaneo = if (velocidadeKmh != null && mafGramasPorSegundo != null) {
-            ObdParser.consumoEstimadoKmPorLitro(mafGramasPorSegundo, velocidadeKmh)
-        } else {
-            null
-        }
-        if (anterior > 0L) {
-            val dtSegundos = (agora - anterior) / 1000.0
-            // Pausa longa (app em segundo plano etc.) não vira distância falsa.
-            if (dtSegundos in 0.0..10.0) {
-                if (velocidadeKmh != null) {
-                    distanciaSessaoKm += velocidadeKmh * dtSegundos / 3600.0
-                }
-                if (mafGramasPorSegundo != null && mafGramasPorSegundo > 0.0) {
-                    val litrosPorHora = mafGramasPorSegundo / 14.7 / 745.0 * 3600.0
-                    litrosSessao += litrosPorHora * dtSegundos / 3600.0
-                }
-            }
-        }
-        atualizarAreaConsumo()
-    }
-
     /** Consumo médio da sessão em km/l, ou null sem dados suficientes. */
     private fun consumoMedioSessao(): Double? {
-        return if (distanciaSessaoKm > 0.1 && litrosSessao > 0.01) {
-            distanciaSessaoKm / litrosSessao
-        } else {
-            null
-        }
+        return estadoAtual.consumoMedioSessaoKmPorLitro()
     }
 
     /** Litros restantes estimados e a fonte do número. */
     private fun litrosRestantesEstimados(): Pair<Double, String>? {
-        val nivel = ultimoNivelCombustivelPercent
+        val nivel = estadoAtual.nivelCombustivelPercent
         if (nivel != null && config.capacidadeTanqueLitros > 0.0) {
             return Pair(
                 nivel * config.capacidadeTanqueLitros / 100.0,
@@ -576,16 +536,29 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    /** Atualiza todos os números da área Consumo/Tanque. */
+    /**
+     * Atualiza todos os números da área Consumo/Tanque, dizendo POR QUE
+     * algo está "--" em linguagem simples: desconectado, carro sem MAF,
+     * carro parado (mostra l/h da marcha lenta), sem nível de
+     * combustível ou sem capacidade do tanque configurada.
+     */
     private fun atualizarAreaConsumo() {
         if (!::txtConsumoInstantaneo.isInitialized) return
+        val estado = estadoAtual
+        val conectado = estado.conectado
+        val velocidade = estado.velocidadeKmh
+        val maf = estado.mafGramasPorSegundo
+        val litrosPorHora = estado.litrosPorHoraEstimados
+        val instantaneo = estado.consumoInstantaneoKmPorLitro
+        val parado = conectado && velocidade != null && velocidade <= 5
 
-        val instantaneo = ultimoConsumoInstantaneo
         definirTexto(
             txtConsumoInstantaneo,
             when {
                 instantaneo != null -> "${formatarDecimal(instantaneo, 1)} km/l"
-                mafSuportado == false -> "indisponível (sem MAF)"
+                parado && litrosPorHora != null ->
+                    "-- km/l parado • ${formatarDecimal(litrosPorHora, 2)} l/h"
+                estado.mafSuportado == false && conectado -> "indisponível (sem MAF)"
                 else -> "-- km/l"
             }
         )
@@ -593,27 +566,43 @@ class MainActivity : AppCompatActivity() {
         val mediaSessao = consumoMedioSessao()
         definirTexto(
             txtConsumoSessao,
-            if (mediaSessao != null) {
-                "Consumo médio da sessão/viagem (estimativa): " +
-                    "${formatarDecimal(mediaSessao, 1)} km/l"
-            } else {
-                "Consumo médio da sessão/viagem (estimativa): -- km/l " +
-                    "(precisa rodar com MAF disponível)"
+            when {
+                mediaSessao != null ->
+                    "Consumo médio da sessão/viagem (estimativa): " +
+                        "${formatarDecimal(mediaSessao, 1)} km/l"
+                !conectado ->
+                    "Consumo médio da sessão/viagem (estimativa): -- km/l " +
+                        "(desconectado: conecte no adaptador e rode)"
+                estado.mafSuportado == false ->
+                    "Consumo médio da sessão/viagem: indisponível " +
+                        "(seu carro não informou o fluxo de ar/MAF)"
+                else ->
+                    "Consumo médio da sessão/viagem (estimativa): -- km/l " +
+                        "(precisa rodar um pouco para a conta fechar)"
             }
         )
         definirTexto(
             txtDistanciaSessao,
-            "Distância da sessão: ${formatarDecimal(distanciaSessaoKm, 1)} km"
+            "Distância da sessão: ${formatarDecimal(estado.distanciaSessaoKm, 1)} km" +
+                if (conectado) " (contando em segundo plano)" else ""
         )
         definirTexto(
             txtLitrosSessao,
-            "Gasolina estimada na sessão: ${formatarDecimal(litrosSessao, 2)} l"
+            if (estado.mafSuportado == false && conectado) {
+                "Gasolina estimada na sessão: indisponível (carro sem MAF)"
+            } else {
+                "Gasolina estimada na sessão: ${formatarDecimal(estado.litrosSessao, 2)} l"
+            }
         )
-        val custoSessao = litrosSessao * config.precoGasolinaReais
+        val custoSessao = estado.litrosSessao * config.precoGasolinaReais
         definirTexto(
             txtCustoSessao,
-            "Custo estimado da sessão: R$ ${formatarDecimal(custoSessao, 2)} " +
-                "(a R$ ${formatarDecimal(config.precoGasolinaReais, 2)}/litro)"
+            if (estado.mafSuportado == false && conectado) {
+                "Custo estimado da sessão: indisponível (carro sem MAF)"
+            } else {
+                "Custo estimado da sessão: R$ ${formatarDecimal(custoSessao, 2)} " +
+                    "(a R$ ${formatarDecimal(config.precoGasolinaReais, 2)}/litro)"
+            }
         )
 
         val (consumoMedio, fonteConsumo) = consumoMedioParaAutonomia()
@@ -651,11 +640,24 @@ class MainActivity : AppCompatActivity() {
         )
 
         val restantes = litrosRestantesEstimados()
+        val nivel = estado.nivelCombustivelPercent
         if (restantes == null) {
             definirTexto(
                 txtLitrosRestantes,
-                "Litros restantes (estimativa): -- l (informe a capacidade do tanque " +
-                    "em Configurações, ou os litros restantes manualmente abaixo)"
+                when {
+                    nivel != null && config.capacidadeTanqueLitros <= 0.0 ->
+                        "Litros restantes (estimativa): -- l (o carro informou " +
+                            "nível de $nivel %, mas falta a capacidade do tanque: " +
+                            "informe em Configurações)"
+                    conectado && nivel == null ->
+                        "Litros restantes (estimativa): -- l (o carro não " +
+                            "informou o nível de combustível; informe os litros " +
+                            "restantes manualmente abaixo)"
+                    else ->
+                        "Litros restantes (estimativa): -- l (conecte no " +
+                            "adaptador ou informe os litros restantes " +
+                            "manualmente abaixo)"
+                }
             )
             definirTexto(txtAutonomia, "-- km")
             definirTexto(txtAutonomiaPainel, "-- km")
@@ -674,6 +676,48 @@ class MainActivity : AppCompatActivity() {
             )
             definirTexto(txtAutonomiaPainel, "${formatarDecimal(autonomiaKm, 0)} km")
         }
+
+        // Motivo do "--" em linguagem simples, direto no card de destaque.
+        val motivoConsumo = when {
+            !conectado && estado.status != StatusObd.RECONECTANDO &&
+                estado.status != StatusObd.CONECTANDO ->
+                "Desconectado: conecte no adaptador para medir consumo e " +
+                    "autonomia. Conectado, pode minimizar o app ou apagar a " +
+                    "tela que a leitura continua em segundo plano."
+            estado.status == StatusObd.RECONECTANDO ->
+                "Conexão caiu e o app está reconectando sozinho, sem zerar " +
+                    "a viagem. Os números voltam quando reconectar."
+            estado.status == StatusObd.CONECTANDO ->
+                "Conectando no adaptador..."
+            estado.mafSuportado == false ->
+                "Seu carro não informou o fluxo de ar (MAF): km/l " +
+                    "indisponível neste carro, sem inventar número. Km " +
+                    "percorridos continuam contando; a autonomia usa a " +
+                    "referência configurada e os litros restantes."
+            parado && litrosPorHora != null ->
+                "Carro parado: km/l instantâneo não existe parado. Na " +
+                    "marcha lenta o consumo estimado é " +
+                    "${formatarDecimal(litrosPorHora, 2)} l/h; o km/l " +
+                    "aparece ao rodar."
+            parado ->
+                "Carro parado: km/l instantâneo não existe parado; ele " +
+                    "aparece ao rodar."
+            instantaneo == null ->
+                "Aguardando leitura do carro para calcular o km/l..."
+            restantes == null && nivel != null &&
+                config.capacidadeTanqueLitros <= 0.0 ->
+                "Autonomia em "--": informe a capacidade do tanque em " +
+                    "Configurações para usar o nível de $nivel % do carro, " +
+                    "ou informe os litros restantes manualmente abaixo."
+            restantes == null ->
+                "Autonomia em "--": o carro não informou o nível de " +
+                    "combustível; informe os litros restantes manualmente " +
+                    "abaixo que a autonomia usa esse valor."
+            else ->
+                "Lendo em segundo plano: pode minimizar o app ou apagar " +
+                    "a tela que km, km/l e gasto continuam contando."
+        }
+        definirTexto(txtMotivoConsumo, motivoConsumo)
     }
 
     /**
@@ -756,18 +800,61 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != CODIGO_PERMISSAO_BLUETOOTH) return
         val concedidas = grantResults.isNotEmpty() &&
             grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-        if (concedidas) {
-            iniciarConexao()
-        } else {
-            definirStatus(
-                "Permissão de Bluetooth negada. Sem ela o app não consegue falar com o adaptador. " +
-                    "Você pode liberar em Configurações > Aplicativos > Meu Carro OBD2 > Permissões.",
-                COR_ERRO
-            )
+        when (requestCode) {
+            CODIGO_PERMISSAO_BLUETOOTH -> {
+                if (concedidas) {
+                    iniciarConexao()
+                } else {
+                    definirStatus(
+                        "Permissão de Bluetooth negada. Sem ela o app não consegue falar com o adaptador. " +
+                            "Você pode liberar em Configurações > Aplicativos > Meu Carro OBD2 > Permissões.",
+                        COR_ERRO
+                    )
+                }
+            }
+            CODIGO_PERMISSAO_NOTIFICACAO -> {
+                // Negar a notificação NÃO trava a conexão: conecta mesmo
+                // assim, só avisa que o Android pode matar o serviço.
+                val dispositivo = dispositivoAguardandoNotificacao
+                dispositivoAguardandoNotificacao = null
+                if (!concedidas) {
+                    mostrarToast(
+                        "Sem permissão de notificação, o Android pode matar " +
+                            "o app em segundo plano e desconectar. Você pode " +
+                            "liberar depois em Configurações do app."
+                    )
+                    registrarLog(
+                        "Permissão de notificação negada: conectando mesmo " +
+                            "assim; segundo plano pode ser encerrado pelo Android."
+                    )
+                }
+                if (dispositivo != null) conectarEm(dispositivo)
+            }
         }
+    }
+
+    /**
+     * Android 13+ (API 33+) pede POST_NOTIFICATIONS em tempo de uso para a
+     * notificação permanente do segundo plano. Devolve true se já pode
+     * conectar direto; se pediu a permissão, a conexão continua no
+     * resultado, concedida ou não.
+     */
+    private fun permissaoNotificacaoOkOuPedir(dispositivo: BluetoothDevice): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        val concedida = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (concedida) return true
+        dispositivoAguardandoNotificacao = dispositivo
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            CODIGO_PERMISSAO_NOTIFICACAO
+        )
+        return false
     }
 
     private fun adaptadorBluetooth(): BluetoothAdapter? {
@@ -777,12 +864,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun iniciarConexao() {
-        if (conectando) {
+        if (estadoAtual.ocupado) {
             mostrarToast("Já estou tentando conectar. Aguarde um instante.")
             return
         }
-        if (cliente.conectado) {
-            mostrarToast("Já está conectado. Toque em DESCONECTAR para encerrar.")
+        if (estadoAtual.conectado) {
+            mostrarToast(
+                "Já está conectado em segundo plano. Toque em DESCONECTAR para encerrar."
+            )
             return
         }
 
@@ -889,210 +978,102 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Manda o serviço em segundo plano conectar. A tela não segura a
+     * conexão: minimizar/fechar não desconecta nem zera a viagem.
+     */
     private fun conectarEm(dispositivo: BluetoothDevice) {
+        if (!permissaoNotificacaoOkOuPedir(dispositivo)) return
         val nome = nomeSeguro(dispositivo).ifBlank { "adaptador OBD2" }
-        zerarSessao()
-        conectando = true
-        btnConectar.isEnabled = false
-        definirStatus("Conectando em $nome...", COR_AVISO)
-        registrarLog("Conectando em $nome (${enderecoSeguro(dispositivo)}).")
-
-        val minhaGeracao = ++geracao
-        thread(name = "obd2-conexao") {
-            // Cancela buscas em andamento: elas atrapalham a conexão SPP.
-            try {
-                adaptadorBluetooth()?.cancelDiscovery()
-            } catch (e: SecurityException) {
-                registrarLog("Sem permissão para cancelar busca Bluetooth (seguindo assim mesmo).")
-            } catch (e: Exception) {
-                registrarLog("cancelDiscovery falhou (seguindo assim mesmo): ${e.message}")
-            }
-
-            val abriuSocket = cliente.conectar(dispositivo)
-            if (!abriuSocket) {
-                runOnUiThread {
-                    if (minhaGeracao != geracao) return@runOnUiThread
-                    conectando = false
-                    btnConectar.isEnabled = true
-                    definirStatus(
-                        "Não consegui conectar no adaptador. Confira: adaptador plugado e com luz acesa, " +
-                            "chave do carro ligada, e nenhum outro app de OBD2 aberto (só um por vez).",
-                        COR_ERRO
-                    )
-                }
-                return@thread
-            }
-
-            val inicializacao = cliente.inicializar()
-            runOnUiThread {
-                if (minhaGeracao != geracao) return@runOnUiThread
-                conectando = false
-                btnConectar.isEnabled = true
-                if (inicializacao.adaptadorRespondeu) {
-                    inicioSessaoMillis = System.currentTimeMillis()
-                    definirStatus(
-                        if (inicializacao.centralRespondeu) {
-                            "CONECTADO: $nome"
-                        } else {
-                            "Adaptador conectado, central sem resposta. Ligue a chave/motor."
-                        },
-                        if (inicializacao.centralRespondeu) COR_OK else COR_AVISO
-                    )
-                    varreduraPainel()
-                    registrarLog(inicializacao.mensagem)
-                } else {
-                    definirStatus(inicializacao.mensagem, COR_ERRO)
-                }
-            }
-
-            if (inicializacao.adaptadorRespondeu && minhaGeracao == geracao) {
-                iniciarPainel(minhaGeracao)
-            } else if (!inicializacao.adaptadorRespondeu) {
-                cliente.fechar()
-            }
-        }
-    }
-
-    private fun desconectar() {
-        // Ao desconectar com viagem válida, o relatório final é gerado e
-        // salvo automaticamente, sem travar o uso.
-        val relatorioFinal = if (sessaoValidaParaRelatorio()) {
-            montarRelatorioAtual(System.currentTimeMillis())
-        } else {
-            null
-        }
-        geracao++
-        painelRodando = false
-        conectando = false
-        cliente.fechar()
-        btnConectar.isEnabled = true
-        definirStatus("Desconectado", COR_ERRO)
-        zerarSessao()
-        limparPainel()
-        if (relatorioFinal != null) {
-            tripReportStore.adicionar(relatorioFinal)
-            exibirRelatorio(relatorioFinal, viagemAtual = false)
-            mostrarSecao(secRelatorio)
-            mostrarToast("Relatório final da viagem gerado e salvo.")
-            registrarLog(
-                "Relatório final salvo ao desconectar: " +
-                    "${formatarDecimal(relatorioFinal.distanciaKm, 1)} km percorridos."
+        val endereco = enderecoSeguro(dispositivo)
+        if (endereco.isBlank()) {
+            definirStatus(
+                "Não consegui identificar o endereço do adaptador pareado. " +
+                    "Pareie de novo em Configurações > Bluetooth e tente outra vez.",
+                COR_ERRO
             )
+            return
         }
+        definirStatus("Conectando em $nome...", COR_AVISO)
+        registrarLog("Conectando em $nome ($endereco) pelo serviço em segundo plano.")
+        ObdService.iniciar(this, endereco, nome, restaurarSessao = false)
+    }
+
+    /**
+     * Desconexão manual: encerra no serviço (nunca reconecta), gera o
+     * relatório final se houver viagem válida e some a notificação.
+     */
+    private fun desconectar() {
+        if (!ObdService.estaRodando() && !estadoAtual.conectado && !estadoAtual.ocupado) {
+            mostrarToast("Já está desconectado.")
+            return
+        }
+        registrarLog("Desconexão manual pedida na tela.")
+        ObdService.desconectarManual()
     }
 
     // ------------------------------------------------------------------
-    // Painel ao vivo
+    // Estado vindo do serviço em segundo plano
     // ------------------------------------------------------------------
 
-    private fun iniciarPainel(minhaGeracao: Int) {
-        // Sem trava de "já rodando": quem encerra loop antigo é a geração.
-        // Assim, reconectar rápido não fica sem painel por causa de um
-        // loop anterior ainda encerrando.
-        painelRodando = true
-        thread(name = "obd2-painel") {
-            var falhasDeComunicacaoSeguidas = 0
-            while (minhaGeracao == geracao && cliente.conectado) {
-                val houveResposta = atualizarPainelUmaVez()
-                if (houveResposta) {
-                    falhasDeComunicacaoSeguidas = 0
-                } else {
-                    falhasDeComunicacaoSeguidas++
-                    if (falhasDeComunicacaoSeguidas >= 3) {
-                        registrarLog("Painel parado: 3 ciclos sem comunicação com o adaptador.")
-                        runOnUiThread {
-                            if (minhaGeracao == geracao) {
-                                definirStatus(
-                                    "Conexão perdida com o adaptador. Toque em DESCONECTAR e conecte de novo.",
-                                    COR_ERRO
-                                )
-                            }
-                        }
-                        break
-                    }
-                }
-                try {
-                    Thread.sleep(400)
-                } catch (e: InterruptedException) {
-                    break
-                }
-            }
-            painelRodando = false
+    /**
+     * Desenha o estado atual do serviço na tela. Chamado ao abrir o app
+     * (mostra a viagem em andamento) e a cada leitura nova do serviço.
+     */
+    private fun aplicarEstado(estado: EstadoObd, primeiraAplicacao: Boolean) {
+        val statusAnterior = estadoAtual.status
+        estadoAtual = estado
+        if (!::txtStatus.isInitialized) return
+
+        val corStatus = when (estado.status) {
+            StatusObd.CONECTADO -> COR_OK
+            StatusObd.CONECTANDO, StatusObd.RECONECTANDO,
+            StatusObd.CENTRAL_SEM_RESPOSTA -> COR_AVISO
+            StatusObd.DESCONECTADO, StatusObd.ERRO -> COR_ERRO
         }
-    }
+        definirStatus(estado.mensagem, corStatus)
+        btnConectar.isEnabled = !estado.conectado && !estado.ocupado
 
-    /** Um ciclo de leitura do painel. Devolve false se nada respondeu. */
-    private fun atualizarPainelUmaVez(): Boolean {
-        var algumaResposta = false
+        // Varredura dos ponteiros ao conectar, como painel ao ligar a chave.
+        if (!primeiraAplicacao && estado.conectado &&
+            statusAnterior != StatusObd.CONECTADO &&
+            statusAnterior != StatusObd.CENTRAL_SEM_RESPOSTA
+        ) {
+            varreduraPainel()
+        }
 
-        val respRpm = cliente.enviar("010C")
-        val rpm = if (respRpm.ok) ObdParser.rpm(respRpm.textoBruto) else null
-        if (rpm != null) algumaResposta = true
+        val rpm = estado.rpm
         definirTexto(txtRpm, if (rpm != null) "Rotação: $rpm RPM" else "Rotação: -- RPM")
-
-        val respVel = cliente.enviar("010D")
-        val velocidade = if (respVel.ok) ObdParser.velocidadeKmh(respVel.textoBruto) else null
-        if (velocidade != null) algumaResposta = true
+        val velocidade = estado.velocidadeKmh
         definirTexto(
             txtVel,
             if (velocidade != null) "Velocidade: $velocidade km/h" else "Velocidade: -- km/h"
         )
         atualizarMedidores(velocidade, rpm)
+        atualizarTemperaturaMotor(estado.temperaturaMotorC)
 
-        val respTemp = cliente.enviar("0105")
-        val tempMotor = if (respTemp.ok) ObdParser.temperaturaMotorC(respTemp.textoBruto) else null
-        if (tempMotor != null) algumaResposta = true
-        atualizarTemperaturaMotor(tempMotor)
-
-        // Tensão: primeiro a leitura do adaptador (ATRV); se falhar, PID 0142.
-        val respTensao = cliente.enviar("ATRV")
-        var tensao = if (respTensao.ok) ObdParser.tensaoAdaptadorV(respTensao.textoBruto) else null
-        if (tensao == null) {
-            val respTensaoModulo = cliente.enviar("0142")
-            tensao = if (respTensaoModulo.ok) {
-                ObdParser.tensaoModuloV(respTensaoModulo.textoBruto)
-            } else {
-                null
-            }
-        }
-        if (tensao != null) algumaResposta = true
+        val tensao = estado.tensaoV
         definirTexto(
             txtTensao,
             if (tensao != null) "${formatarDecimal(tensao, 1)} V" else "-- V"
         )
-
-        val respCarga = cliente.enviar("0104")
-        val carga = if (respCarga.ok) ObdParser.cargaMotorPercent(respCarga.textoBruto) else null
-        if (carga != null) algumaResposta = true
+        val carga = estado.cargaMotorPercent
         definirTexto(txtCarga, if (carga != null) "$carga %" else "-- %")
         atualizarBarraPercent(barCarga, carga, "#29B6F6")
-
-        val respAcelerador = cliente.enviar("0111")
-        val acelerador = if (respAcelerador.ok) {
-            ObdParser.aceleradorPercent(respAcelerador.textoBruto)
-        } else {
-            null
-        }
-        if (acelerador != null) algumaResposta = true
+        val acelerador = estado.aceleradorPercent
         definirTexto(txtAcelerador, if (acelerador != null) "$acelerador %" else "-- %")
         atualizarBarraPercent(barAcelerador, acelerador, "#69F0AE")
-
-        val respTempAr = cliente.enviar("010F")
-        val tempAr = if (respTempAr.ok) ObdParser.temperaturaArC(respTempAr.textoBruto) else null
-        if (tempAr != null) algumaResposta = true
+        val tempAr = estado.temperaturaArC
         definirTexto(txtTempAr, if (tempAr != null) "$tempAr °C" else "-- °C")
 
-        val respComb = cliente.enviar("012F")
-        val combustivel = if (respComb.ok) {
-            ObdParser.nivelCombustivelPercent(respComb.textoBruto)
-        } else {
-            null
-        }
-        if (combustivel != null) algumaResposta = true
-        ultimoNivelCombustivelPercent = combustivel
+        val combustivel = estado.nivelCombustivelPercent
         definirTexto(
             txtComb,
-            if (combustivel != null) "$combustivel %" else "-- % (não informado)"
+            when {
+                combustivel != null -> "$combustivel %"
+                estado.conectado -> "-- % (não informado)"
+                else -> "-- %"
+            }
         )
         atualizarBarraPercent(
             barComb,
@@ -1100,111 +1081,48 @@ class MainActivity : AppCompatActivity() {
             if (combustivel != null && combustivel <= 15) "#FF5252" else "#FFD54F"
         )
 
-        val respMaf = cliente.enviar("0110")
-        val maf = if (respMaf.ok) ObdParser.mafGramasPorSegundo(respMaf.textoBruto) else null
-        val consumo = if (maf != null && velocidade != null) {
-            ObdParser.consumoEstimadoKmPorLitro(maf, velocidade)
-        } else {
-            null
-        }
+        val consumo = estado.consumoInstantaneoKmPorLitro
+        val litrosPorHora = estado.litrosPorHoraEstimados
         definirTexto(
             txtConsumo,
             when {
                 consumo != null -> "${formatarDecimal(consumo, 1)} km/l"
-                maf == null -> "-- km/l"
+                estado.conectado && velocidade != null && velocidade <= 5 &&
+                    litrosPorHora != null ->
+                    "-- km/l parado • ${formatarDecimal(litrosPorHora, 2)} l/h"
                 else -> "-- km/l"
             }
         )
 
-        registrarEstatisticasSessao(velocidade, rpm, tempMotor, tensao, combustivel)
-        registrarAmostraSessao(velocidade, maf)
-        return algumaResposta
-    }
-
-    private fun limparPainel() {
-        ultimoNivelCombustivelPercent = null
-        ultimoConsumoInstantaneo = null
-        mafSuportado = null
-        ultimoInstanteAmostraMs = 0L
-        definirTexto(txtRpm, "Rotação: -- RPM")
-        definirTexto(txtVel, "Velocidade: -- km/h")
-        atualizarMedidores(null, null)
-        atualizarTemperaturaMotor(null)
-        definirTexto(txtTensao, "-- V")
-        definirTexto(txtCarga, "-- %")
-        atualizarBarraPercent(barCarga, null, "#29B6F6")
-        definirTexto(txtAcelerador, "-- %")
-        atualizarBarraPercent(barAcelerador, null, "#69F0AE")
-        definirTexto(txtTempAr, "-- °C")
-        definirTexto(txtComb, "-- %")
-        atualizarBarraPercent(barComb, null, "#FFD54F")
-        definirTexto(txtConsumo, "-- km/l")
+        if (estado.logTexto.isNotBlank()) {
+            definirTexto(txtLog, estado.logTexto)
+        }
         atualizarAreaConsumo()
+
+        // Relatório final recém-gerado (finalizar, desconectar na tela ou
+        // na notificação, ou queda sem volta): mostra uma vez.
+        val relatorioNovo = estado.ultimoRelatorioGerado
+        if (relatorioNovo != null && relatorioNovo.id != ultimoRelatorioMostradoId) {
+            ultimoRelatorioMostradoId = relatorioNovo.id
+            exibirRelatorio(relatorioNovo, viagemAtual = false)
+            mostrarSecao(secRelatorio)
+            mostrarToast("Relatório final da viagem gerado e salvo.")
+        } else if (exibindoViagemAtual && secRelatorio.visibility == View.VISIBLE) {
+            // Viagem em andamento aberta na tela: números parciais vivos.
+            val parcial = estado.relatorioParcial
+            if (parcial != null && estado.sessaoValidaParaRelatorio()) {
+                exibirRelatorio(parcial, viagemAtual = true)
+            }
+        }
     }
 
     // ------------------------------------------------------------------
     // Relatório final de desempenho da viagem/sessão (v1.3)
     // ------------------------------------------------------------------
 
-    /** Atualiza máximos/mínimos da sessão com a leitura do ciclo atual. */
-    private fun registrarEstatisticasSessao(
-        velocidadeKmh: Int?,
-        rpm: Int?,
-        tempMotorC: Int?,
-        tensaoV: Double?,
-        combustivelPercent: Int?
-    ) {
-        if (velocidadeKmh != null) {
-            velocidadeMaximaSessaoKmh =
-                maxOf(velocidadeMaximaSessaoKmh ?: velocidadeKmh, velocidadeKmh)
-        }
-        if (rpm != null) {
-            rotacaoMaximaSessaoRpm = maxOf(rotacaoMaximaSessaoRpm ?: rpm, rpm)
-        }
-        if (tempMotorC != null) {
-            temperaturaMaximaSessaoC =
-                maxOf(temperaturaMaximaSessaoC ?: tempMotorC, tempMotorC)
-        }
-        if (tensaoV != null) {
-            tensaoMinimaSessaoV = minOf(tensaoMinimaSessaoV ?: tensaoV, tensaoV)
-            tensaoMaximaSessaoV = maxOf(tensaoMaximaSessaoV ?: tensaoV, tensaoV)
-        }
-        if (combustivelPercent != null) {
-            if (combustivelInicialSessaoPercent == null) {
-                combustivelInicialSessaoPercent = combustivelPercent
-            }
-            combustivelFinalSessaoPercent = combustivelPercent
-        }
-    }
-
-    /**
-     * Há viagem para relatar? Precisa ter conectado e rodado um pouco
-     * (mais de 0,1 km) ou ficado conectado por pelo menos 1 minuto.
-     */
+    /** Há viagem para relatar? (contagem vive no serviço) */
     private fun sessaoValidaParaRelatorio(): Boolean {
-        if (inicioSessaoMillis <= 0L) return false
-        val duracaoMs = System.currentTimeMillis() - inicioSessaoMillis
-        return distanciaSessaoKm > 0.1 || duracaoMs >= 60_000L
-    }
-
-    /** Monta o relatório com os números atuais da sessão (sem salvar). */
-    private fun montarRelatorioAtual(fimMillis: Long): TripReport {
-        return TripReport(
-            id = fimMillis,
-            inicioMillis = inicioSessaoMillis,
-            fimMillis = fimMillis,
-            distanciaKm = distanciaSessaoKm,
-            litrosEstimados = if (mafVistoNaSessao) litrosSessao else null,
-            precoLitroReais = config.precoGasolinaReais,
-            referenciaKmPorLitro = config.consumoReferenciaKmPorLitro,
-            velocidadeMaximaKmh = velocidadeMaximaSessaoKmh,
-            rotacaoMaximaRpm = rotacaoMaximaSessaoRpm,
-            temperaturaMaximaC = temperaturaMaximaSessaoC,
-            tensaoMinimaV = tensaoMinimaSessaoV,
-            tensaoMaximaV = tensaoMaximaSessaoV,
-            combustivelInicialPercent = combustivelInicialSessaoPercent,
-            combustivelFinalPercent = combustivelFinalSessaoPercent
-        )
+        return estadoAtual.sessaoValidaParaRelatorio()
     }
 
     /** Botão RELATÓRIO FINAL: confirma, salva e começa uma contagem nova. */
@@ -1231,12 +1149,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun finalizarViagemAgora() {
-        val relatorio = montarRelatorioAtual(System.currentTimeMillis())
-        tripReportStore.adicionar(relatorio)
-        zerarSessao()
-        exibirRelatorio(relatorio, viagemAtual = false)
-        mostrarSecao(secRelatorio)
-        mostrarToast("Relatório final da viagem gerado e salvo.")
+        val relatorio = ObdService.finalizarViagem()
+        if (relatorio == null) {
+            mostrarToast(
+                "Ainda não há viagem registrada. Conecte no carro e rode primeiro."
+            )
+            prepararSecaoRelatorio()
+            return
+        }
+        // O relatório salvo também chega pelo estado do serviço, que
+        // abre a seção e avisa; aqui só registramos no log da tela.
         registrarLog(
             "Relatório final salvo: ${formatarDecimal(relatorio.distanciaKm, 1)} km percorridos."
         )
@@ -1248,11 +1170,9 @@ class MainActivity : AppCompatActivity() {
      */
     private fun prepararSecaoRelatorio() {
         if (!::txtRelatorioStatus.isInitialized) return
-        if (sessaoValidaParaRelatorio()) {
-            exibirRelatorio(
-                montarRelatorioAtual(System.currentTimeMillis()),
-                viagemAtual = true
-            )
+        val parcial = estadoAtual.relatorioParcial
+        if (parcial != null && sessaoValidaParaRelatorio()) {
+            exibirRelatorio(parcial, viagemAtual = true)
             return
         }
         val ultimoSalvo = tripReportStore.listar().firstOrNull()
@@ -1649,7 +1569,7 @@ class MainActivity : AppCompatActivity() {
     private fun lerFalhas(modo: Int) {
         val rotulo = if (modo == 7) "pendentes" else "confirmadas"
 
-        if (!cliente.conectado) {
+        if (!ObdService.conectado()) {
             mostrarToast("Conecte no adaptador primeiro.")
             return
         }
@@ -1662,7 +1582,8 @@ class MainActivity : AppCompatActivity() {
         definirTexto(txtFalhas, "Lendo falhas $rotulo... aguarde.")
         thread(name = "obd2-falhas") {
             val comando = if (modo == 7) "07" else "03"
-            val resposta = cliente.enviar(comando, PRAZO_FALHAS_MS)
+            val resposta = ObdService.enviarComando(comando, PRAZO_FALHAS_MS)
+                ?: Elm327Client.Resposta(comando, "", "sem conexão com o adaptador")
             val texto = when {
                 resposta.ok -> {
                     val codigos = ObdParser.codigosDeFalha(resposta.textoBruto, modo)
@@ -1697,7 +1618,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Apagar falhas pede confirmação duas vezes, com o aviso completo. */
     private fun confirmarApagarFalhas() {
-        if (!cliente.conectado) {
+        if (!ObdService.conectado()) {
             mostrarToast("Conecte no adaptador primeiro.")
             return
         }
@@ -1730,7 +1651,8 @@ class MainActivity : AppCompatActivity() {
         operacaoFalhasRodando = true
         definirTexto(txtFalhas, "Apagando falhas... aguarde.")
         thread(name = "obd2-apagar-falhas") {
-            val resposta = cliente.enviar("04", PRAZO_FALHAS_MS)
+            val resposta = ObdService.enviarComando("04", PRAZO_FALHAS_MS)
+                ?: Elm327Client.Resposta("04", "", "sem conexão com o adaptador")
             val textoBrutoMaiusculo = resposta.textoBruto.uppercase()
             val sucesso = resposta.ok &&
                 (textoBrutoMaiusculo.contains("44") || textoBrutoMaiusculo.contains("OK"))
@@ -1920,8 +1842,16 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, texto, Toast.LENGTH_LONG).show()
     }
 
-    /** Log visível com limite de tamanho, para não crescer sem fim. */
+    /**
+     * Log visível com limite de tamanho. Com o serviço rodando, o log
+     * mora nele (sobrevive a fechar a tela) e volta pelo estado; sem
+     * serviço, fica só nesta tela.
+     */
     private fun registrarLog(mensagem: String) {
+        if (ObdService.estaRodando()) {
+            ObdService.adicionarLog(mensagem)
+            return
+        }
         runOnUiThread {
             if (!::txtLog.isInitialized) return@runOnUiThread
             val novo = txtLog.text.toString() + "\n" + mensagem
@@ -1940,6 +1870,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val CODIGO_PERMISSAO_BLUETOOTH = 1001
+        private const val CODIGO_PERMISSAO_NOTIFICACAO = 1002
         private const val PRAZO_FALHAS_MS = 8_000L
         private const val LIMITE_LOG_CARACTERES = 14_000
         private const val COR_OK = "#69F0AE"
