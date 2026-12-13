@@ -11,12 +11,22 @@ dispositivo **já pareado** no celular.
 
 ## O que o app faz
 
-Menu inicial em grade, identidade própria (preto/azul neon):
+Interface estilo painel de carro digital (cluster), identidade própria
+(preto profundo e azul neon), menu em grade com ícones próprios:
 
-- **Painel** — temperatura do motor em destaque (atenção a partir de
-  105 °C, crítico a partir de 115 °C, sem diagnosticar causa), rotação,
-  velocidade, tensão da bateria, carga do motor, acelerador, temperatura
-  do ar de admissão, nível de combustível e consumo instantâneo estimado.
+- **Painel** — medidores circulares de velocidade (0–200 km/h) e rotação
+  (0–8 mil RPM, faixa vermelha a partir de 6 mil) desenhados em Canvas,
+  com arco em gradiente, ponteiro animado, número digital grande e
+  varredura inicial dos ponteiros ao abrir o app e ao conectar, como o
+  painel do carro ao ligar a chave. Consumo instantâneo estimado e
+  autonomia em destaque; temperatura do motor com barra de nível e cor
+  por faixa (frio azul, normal verde, atenção a partir de 105 °C,
+  crítico a partir de 115 °C, sem diagnosticar causa); combustível,
+  carga do motor e acelerador com barras; tensão da bateria e
+  temperatura do ar de admissão em cards grandes e legíveis. Status de
+  conexão com ponto colorido pulsante quando conectado/conectando.
+  Desconectado, os medidores ficam zerados aguardando conexão e os
+  demais valores mostram "--": nenhum dado é fingido.
 - **Consumo / Tanque** — consumo instantâneo e médio da sessão/viagem em
   km/l (estimativa via MAF; se o carro não informar MAF, mostra
   indisponível), distância e litros estimados da sessão, custo estimado
@@ -30,8 +40,6 @@ Menu inicial em grade, identidade própria (preto/azul neon):
 - **Abastecimentos** — histórico salvo no aparelho, aceita vírgula ou
   ponto, marcação de tanque cheio, exclusão de registro e consumo médio
   tanque cheio a tanque cheio quando há dados suficientes.
-- **Demonstração** — dados simulados e rotulados, para testar as telas
-  sem o carro.
 - **Configurações / Ajuda** — preço da gasolina, consumo de referência e
   capacidade do tanque editáveis, instruções de conexão e log técnico.
 
@@ -117,6 +125,8 @@ depois `gradle assembleDebug`. O APK sai em
 ```
 app/src/main/java/com/meucarro/obd2/
   MainActivity.kt     tela, menu, painel, consumo, falhas, abastecimento
+  GaugeView.kt        medidor circular do cluster (Canvas, animado)
+  LevelBarView.kt     barra de nível animada dos indicadores
   Elm327Client.kt     socket SPP, leitura até o prompt ">", timeouts, erros
   ObdParser.kt        conversão de PIDs e decodificação de DTC
   DtcDictionary.kt    dicionário offline de códigos em português
@@ -128,4 +138,4 @@ tests/conferencia.py  conferência estática do projeto (sem Android SDK)
 docs/CHECKLIST.md     o que foi conferido e o que só o build/carro confirma
 ```
 
-Versão do app: 1.1 (versionCode 2). Android mínimo: 7.0 (API 24).
+Versão do app: 1.2 (versionCode 3). Android mínimo: 7.0 (API 24).
