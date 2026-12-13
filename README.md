@@ -33,6 +33,22 @@ Interface estilo painel de carro digital (cluster), identidade própria
   da sessão, custo por km, consumo médio do tanque pelos abastecimentos,
   litros restantes estimados e autonomia estimada em km. Cada número diz
   de onde veio a conta; estimativa nunca é apresentada como medição exata.
+- **Relatório** — relatório final de desempenho da viagem/sessão, com
+  km percorridos, km/l médio e gasto estimado em destaque, além de
+  data/hora de início e fim, duração, litros estimados, custo por km,
+  velocidade média e máxima, rotação máxima, temperatura máxima do
+  motor, tensão mínima/máxima da bateria e nível de combustível
+  inicial/final quando o carro informa. Comparação simples com o
+  consumo de referência configurado (padrão 14 km/l), incluindo o
+  gasto que a mesma distância teria na referência. O relatório é
+  gerado pelo botão **RELATÓRIO FINAL DA VIAGEM** (Painel, Consumo/
+  Tanque e tela do relatório) ou automaticamente ao desconectar depois
+  de rodar; sem viagem registrada, a tela diz isso sem inventar número.
+  Os últimos 50 relatórios ficam salvos no aparelho, podem ser abertos
+  pelo histórico, excluídos com confirmação e compartilhados/copiados
+  como texto (WhatsApp etc.). Litros, km/l e gasto são estimativas via
+  MAF para gasolina, com o preço do litro usado na conta exibido; sem
+  MAF, ficam indisponíveis.
 - **Falhas DTC** — leitura de falhas confirmadas (modo 03) e pendentes
   (modo 07), com dicionário offline em português dos códigos mais comuns.
   Código fora do dicionário é mostrado sem inventar significado. Apagar
@@ -108,6 +124,10 @@ depois `gradle assembleDebug`. O APK sai em
   real muda.
 - Autonomia é estimativa (litros restantes x consumo médio). Não confie
   até a última gota.
+- No relatório final, km percorridos e velocidades vêm da leitura do
+  carro; litros, km/l e gasto são estimativas via MAF (gasolina), não
+  medição do tanque. Sem MAF ou sem nível de combustível, esses campos
+  aparecem como indisponíveis.
 - O dicionário de falhas cobre os códigos mais comuns; código específico
   do fabricante pode não estar cadastrado e é mostrado como tal.
 - Apagar código de falha **não conserta o defeito** e zera os dados de
@@ -131,6 +151,7 @@ app/src/main/java/com/meucarro/obd2/
   ObdParser.kt        conversão de PIDs e decodificação de DTC
   DtcDictionary.kt    dicionário offline de códigos em português
   FuelStore.kt        histórico de abastecimentos e conta de consumo
+  TripReportStore.kt  relatórios finais de viagem e contas de desempenho
   ConfigStore.kt      preço, referência, tanque e litros manuais
 app/src/main/res/     layout, tema preto/azul neon e ícone vetorial
 .github/workflows/    build do APK no GitHub Actions (Gradle 8.5)
@@ -138,4 +159,4 @@ tests/conferencia.py  conferência estática do projeto (sem Android SDK)
 docs/CHECKLIST.md     o que foi conferido e o que só o build/carro confirma
 ```
 
-Versão do app: 1.2 (versionCode 3). Android mínimo: 7.0 (API 24).
+Versão do app: 1.3 (versionCode 4). Android mínimo: 7.0 (API 24).
