@@ -19,6 +19,16 @@
         android:usesPermissionFlags="neverForLocation"
         tools:targetApi="31" />
 
+    <!-- Segundo plano (v1.4): serviço em primeiro plano mantém a conexão
+         e a contagem da viagem com o app minimizado/tela apagada.
+         POST_NOTIFICATIONS é pedida em tempo de uso no Android 13+;
+         negar não trava a conexão, mas o Android pode matar o serviço
+         sem a notificação visível. WAKE_LOCK só enquanto conectado. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <uses-feature
         android:name="android.hardware.bluetooth"
         android:required="false" />
@@ -40,6 +50,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Conexão e viagem vivem aqui, não na tela: minimizar/fechar a
+             tela não desconecta. Desconectado, o serviço para. -->
+        <service
+            android:name=".ObdService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 
 </manifest>
