@@ -1,0 +1,78 @@
+# Checklist de conferência — Meu Carro OBD2 (Android)
+
+## O que foi corrigido do projeto enviado
+
+1. **Ícone ausente** — o manifesto apontava `@mipmap/ic_launcher` sem
+   nenhum recurso. Agora há ícone vetorial próprio
+   (`drawable/ic_launcher_foreground.xml`, velocímetro azul neon),
+   adaptive icon para Android 8.0+ (`mipmap-anydpi-v26/`) e versão
+   legada para Android 7 (`drawable/ic_launcher_legacy.xml`), sem binários.
+2. **gradlew falso** — o script de 27 bytes (`exec gradle "$@"`) foi
+   removido. O workflow usa `gradle/actions/setup-gradle@v4` com
+   **Gradle 8.5** (compatível com AGP 8.2.2), JDK Temurin 17,
+   `gradle assembleDebug` e `upload-artifact` do APK, com gatilhos
+   `push` + `workflow_dispatch`. Nenhum wrapper foi inventado.
+3. **Permissões por versão** — `BLUETOOTH_CONNECT`/`BLUETOOTH_SCAN` só
+   são pedidos no Android 12+ (API 31+); no Android 11 ou anterior valem
+   `BLUETOOTH`/`BLUETOOTH_ADMIN` com `maxSdkVersion=30`. Acessos a
+   aparelhos pareados e nome têm `try/catch` de `SecurityException` com
+   mensagem em português. Permissão de localização foi removida (o app
+   só usa aparelho já pareado).
+4. **Leitura ELM327** — reescrita para ler bytes até o prompt `>`, com
+   prazo por comando (ATZ com prazo maior), drenagem de resposta
+   atrasada, inicialização ATZ/ATE0/ATL0/ATS0/ATH0/ATSP0 + teste 0100 e
+   tradução de NO DATA / ? / SEARCHING / UNABLE TO CONNECT /
+   BUS INIT ERROR / CAN ERROR, com log visível e limitado.
+5. **Funções que faltavam** — tensão (ATRV e PID 0142), carga do motor
+   (0104), acelerador (0111), ar de admissão (010F); falhas confirmadas
+   (03) e pendentes (07) com decodificação P/C/B/U e dicionário offline
+   em português (60+ códigos; desconhecido sem inventar significado);
+   apagar falhas (04) só com confirmação dupla; seletor quando há mais
+   de um adaptador pareado (ou nenhum nome reconhecido); modo
+   demonstração rotulado.
+6. **Abastecimento** — aceita vírgula e ponto (inclusive `1.234,56`),
+   histórico salvo em JSON no aparelho, listagem, exclusão do último,
+   limpar tudo com confirmação e consumo tanque cheio a tanque cheio
+   (estimativa declarada quando não há dois tanques cheios).
+7. **Robustez** — geração de loops para reconectar sem duplicar leitura,
+   socket fechado ao desconectar e no `onDestroy`, log com limite,
+   interface em português, tema preto/azul neon, botões grandes.
+8. **Consumo/Gasolina/Tanque** — área própria no menu em grade
+   (Painel, Consumo/Tanque, Falhas DTC, Abastecimentos, Demonstração,
+   Configurações/Ajuda; identidade própria, sem copiar o Car Scanner):
+   consumo instantâneo via MAF rotulado como estimativa (indisponível
+   sem MAF, sem inventar), consumo médio da sessão/viagem integrando
+   distância e fluxo, litros e custo da sessão, custo por km, consumo
+   do tanque pelos abastecimentos, litros restantes (nível PID 012F x
+   capacidade configurável, ou valor manual) e autonomia estimada com
+   a fonte de cada número. Padrões editáveis: gasolina **R$ 6,34/litro**
+   e referência **14 km/l** (valores informados pelo Franklim);
+   capacidade do tanque começa vazia para ele preencher.
+9. **Temperatura em destaque** — primeiro item do painel, atenção a
+   partir de 105 °C e crítico a partir de 115 °C, sem diagnosticar causa.
+
+## Validação executada aqui (sem Java/Android SDK nesta máquina)
+
+- `python3 tests/conferencia.py` — conferência estática completa:
+  XMLs bem-formados, ids do layout x `R.id` do Kotlin, referências
+  `@drawable/@mipmap/@color/@string/@style`, permissões do manifesto,
+  workflow YAML (gatilhos, Temurin 17, Gradle 8.5, assembleDebug,
+  artefato), presença das funções/PIDs/comandos, contagem do
+  dicionário DTC, balanceamento de chaves/parênteses e exemplos das
+  fórmulas do parser espelhados em Python.
+- Revisão manual do Kotlin: imports, tipos, null-safety, threads e
+  ciclo de vida.
+
+**Não foi compilado aqui** — não há JDK/Android SDK nesta máquina e
+instalar a toolchain completa baixaria gigabytes.
+
+## O que só o build e o carro confirmam
+
+- [ ] GitHub Actions verde gerando `app-debug.apk` (compilação de verdade).
+- [ ] Instalação do APK no celular do Franklim (fontes desconhecidas).
+- [ ] Pareamento com o ELM327 dele (PIN 1234/0000) e conexão SPP.
+- [ ] Resposta da central do carro ao PID 0100 e aos PIDs do painel.
+- [ ] Se o carro informa nível de combustível (012F) e MAF (0110).
+- [ ] Leitura real de falhas (03/07) e comportamento ao apagar (04).
+- [ ] Capacidade do tanque e modelo/ano/motor do carro para calibrar
+      autonomia e conferir os números com o uso real.
