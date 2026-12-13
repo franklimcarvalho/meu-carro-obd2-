@@ -232,7 +232,7 @@ class GaugeView @JvmOverloads constructor(
 
         // Faixa vermelha (ex.: rotação alta) marcada na trilha.
         val inicioVermelho = faixaVermelhaInicio
-        if (inicioVermelho != null && inicioVermelha < valorMaximo) {
+        if (inicioVermelho != null && inicioVermelho < valorMaximo) {
             val fracaoInicio = (inicioVermelho / valorMaximo).coerceIn(0f, 1f)
             tintaFaixaVermelha.strokeWidth = espessuraArco
             canvas.drawArc(
