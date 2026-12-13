@@ -104,9 +104,19 @@ object ObdParser {
      */
     fun consumoEstimadoKmPorLitro(mafGramasPorSegundo: Double, velocidadeKmh: Int): Double? {
         if (mafGramasPorSegundo <= 0.0 || velocidadeKmh <= 5) return null
-        val litrosPorHora = mafGramasPorSegundo / 14.7 / 745.0 * 3600.0
+        val litrosPorHora = litrosPorHoraEstimados(mafGramasPorSegundo)
         if (litrosPorHora <= 0.0) return null
         return velocidadeKmh / litrosPorHora
+    }
+
+    /**
+     * Vazão de combustível ESTIMADA em litros/hora a partir do MAF
+     * (gasolina: ar/combustível 14,7:1, 745 g/l). É o número que faz
+     * sentido com o carro parado/marcha lenta, quando km/l não existe.
+     */
+    fun litrosPorHoraEstimados(mafGramasPorSegundo: Double): Double {
+        if (mafGramasPorSegundo <= 0.0) return 0.0
+        return mafGramasPorSegundo / 14.7 / 745.0 * 3600.0
     }
 
     /**
