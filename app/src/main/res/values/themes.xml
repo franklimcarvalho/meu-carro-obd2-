@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MeuCarroOBD2" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#29B6F6</item>
+        <item name="colorPrimaryDark">#050A12</item>
+        <item name="colorAccent">#29B6F6</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#050A12</item>
+        <item name="android:navigationBarColor">#050A12</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+    </style>
+</resources>
