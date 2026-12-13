@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Meu Carro OBD2 v1.3: cluster digital + relatório final de desempenho. -->
+<!-- Meu Carro OBD2 v1.4: cluster, relatório final e segundo plano sem desconectar. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -44,7 +44,7 @@
                 android:paddingTop="4dp"
                 android:paddingRight="10dp"
                 android:paddingBottom="4dp"
-                android:text="v1.3"
+                android:text="v1.4"
                 android:textColor="#69F0AE"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -621,6 +621,14 @@
                     android:textColor="#FFD54F"
                     android:textSize="30sp"
                     android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/txtMotivoConsumo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Conecte no adaptador para medir consumo e autonomia."
+                    android:textColor="#FFD54F"
+                    android:textSize="16sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -1465,6 +1473,33 @@
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="17sp"
+                android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="SEGUNDO PLANO (SEM DESCONECTAR)"
+                android:textColor="#29B6F6"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Conectado, o app continua lendo o carro e contando a viagem em segundo plano: pode minimizar, trocar de app ou apagar a tela, que não desconecta nem zera km, km/l e gasto. Uma notificação permanente mostra km percorridos, km/l médio e gasto estimado, com botão Desconectar. Ao reabrir o app, a tela mostra os valores atuais da viagem em andamento.\n\nPara isso funcionar bem:\n1. Permita as notificações do app quando ele pedir (Android 13 ou superior). Sem essa permissão a conexão até começa, mas o Android pode matar o serviço em segundo plano.\n2. Se o seu celular for agressivo na economia de bateria e mesmo assim desconectar, libere o app: Configurações &gt; Aplicativos &gt; Meu Carro OBD2 &gt; Bateria &gt; Sem restrições (ou \u201cpermitir atividade em segundo plano\u201d, o nome varia por marca).\n3. Se o adaptador sair de alcance ou o carro desligar, o app tenta reconectar sozinho algumas vezes sem zerar a viagem; se não voltar, salva o relatório final e avisa na notificação."
+                android:textColor="#90A4AE"
+                android:textSize="15sp" />
+            <Button
+                android:id="@+id/btnAbrirConfiguracoesApp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_botao_escuro"
+                android:minHeight="58dp"
+                android:text="ABRIR CONFIGURAÇÕES DO APP (NOTIFICAÇÃO/BATERIA)"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
                 android:textStyle="bold" />
             <TextView
                 android:layout_width="match_parent"
