@@ -2,8 +2,13 @@
 <resources>
     <color name="ic_launcher_background">#050A12</color>
     <color name="fundo">#000000</color>
+    <color name="fundo_cluster">#040C16</color>
     <color name="neon">#29B6F6</color>
     <color name="neon_escuro">#0B2A3F</color>
+    <color name="verde">#69F0AE</color>
+    <color name="ambar">#FFD54F</color>
+    <color name="vermelho">#FF5252</color>
     <color name="texto">#FFFFFF</color>
-    <color name="texto_suave">#B0BEC5</color>
+    <color name="texto_suave">#90A4AE</color>
+    <color name="rotulo">#78909C</color>
 </resources>
