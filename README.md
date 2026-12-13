@@ -57,7 +57,28 @@ Interface estilo painel de carro digital (cluster), identidade própria
   ponto, marcação de tanque cheio, exclusão de registro e consumo médio
   tanque cheio a tanque cheio quando há dados suficientes.
 - **Configurações / Ajuda** — preço da gasolina, consumo de referência e
-  capacidade do tanque editáveis, instruções de conexão e log técnico.
+  capacidade do tanque editáveis, instruções de conexão, ajuda de
+  segundo plano/bateria e log técnico.
+- **Segundo plano sem desconectar (v1.4)** — conectado, a conexão, o
+  loop de leitura e a contagem da viagem vivem num serviço em primeiro
+  plano (foreground service), não na tela: minimizar o app, trocar de
+  app, apagar a tela ou fechar a tela **não desconecta nem zera** km,
+  km/l e gasto. Uma notificação permanente mostra km percorridos,
+  km/l médio e gasto estimado, com ação **Desconectar** (encerra de
+  verdade e gera o relatório final se houver viagem válida); tocar na
+  notificação reabre o app já com os valores atuais da viagem. Se o
+  socket cair (adaptador fora de alcance, carro desligado), o app tenta
+  reconectar sozinho no mesmo adaptador até 5 vezes com espera
+  crescente, sem zerar a viagem; se não voltar, salva o relatório final
+  e avisa na notificação. Desconexão manual nunca reconecta. A sessão é
+  gravada no aparelho: se o Android matar o processo mesmo assim, ao
+  reabrir o app a conexão é retomada com a contagem restaurada.
+  Desconectado, o serviço para e a notificação some.
+- **"--" explicado** — a tela Consumo/Tanque diz por que algo está
+  "--": desconectado, carro sem MAF (km/l indisponível), carro parado
+  (mostra o consumo da marcha lenta em l/h), sem nível de combustível
+  ou sem capacidade do tanque configurada. Autonomia usa litros
+  manuais quando informados, dizendo a fonte.
 
 ### Valores padrão (editáveis)
 
@@ -109,6 +130,15 @@ depois `gradle assembleDebug`. O APK sai em
    vez consegue falar com o adaptador.
 5. No Android 12 ou superior, o app pede a permissão de Bluetooth na
    primeira conexão; sem ela, não consegue falar com o adaptador.
+6. No Android 13 ou superior, o app pede a permissão de **notificação**
+   ao conectar: ela é para a notificação permanente do segundo plano.
+   Negar não trava a conexão, mas o Android pode matar o serviço em
+   segundo plano e desconectar — o ideal é permitir.
+7. Se o celular for agressivo na economia de bateria e mesmo assim
+   desconectar em segundo plano, libere o app em **Configurações >
+   Aplicativos > Meu Carro OBD2 > Bateria > Sem restrições** (ou
+   "permitir atividade em segundo plano"; o nome varia por marca). A
+   tela Configurações do app tem botão que abre esse caminho.
 
 ## Limites honestos
 
@@ -145,6 +175,7 @@ depois `gradle assembleDebug`. O APK sai em
 ```
 app/src/main/java/com/meucarro/obd2/
   MainActivity.kt     tela, menu, painel, consumo, falhas, abastecimento
+  ObdService.kt       segundo plano: conexão, leitura, viagem, notificação
   GaugeView.kt        medidor circular do cluster (Canvas, animado)
   LevelBarView.kt     barra de nível animada dos indicadores
   Elm327Client.kt     socket SPP, leitura até o prompt ">", timeouts, erros
@@ -159,4 +190,4 @@ tests/conferencia.py  conferência estática do projeto (sem Android SDK)
 docs/CHECKLIST.md     o que foi conferido e o que só o build/carro confirma
 ```
 
-Versão do app: 1.3 (versionCode 4). Android mínimo: 7.0 (API 24).
+Versão do app: 1.4 (versionCode 5). Android mínimo: 7.0 (API 24).
