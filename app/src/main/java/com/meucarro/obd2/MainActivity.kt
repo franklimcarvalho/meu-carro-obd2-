@@ -706,11 +706,11 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
                 "Aguardando leitura do carro para calcular o km/l..."
             restantes == null && nivel != null &&
                 config.capacidadeTanqueLitros <= 0.0 ->
-                "Autonomia em "--": informe a capacidade do tanque em " +
+                "Autonomia indisponível:  informe a capacidade do tanque em " +
                     "Configurações para usar o nível de $nivel % do carro, " +
                     "ou informe os litros restantes manualmente abaixo."
             restantes == null ->
-                "Autonomia em "--": o carro não informou o nível de " +
+                "Autonomia indisponível:  o carro não informou o nível de " +
                     "combustível; informe os litros restantes manualmente " +
                     "abaixo que a autonomia usa esse valor."
             else ->
