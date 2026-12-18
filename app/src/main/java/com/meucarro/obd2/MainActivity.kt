@@ -97,6 +97,14 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
     private lateinit var edtCfgPreco: EditText
     private lateinit var edtCfgReferencia: EditText
     private lateinit var edtCfgTanque: EditText
+    private lateinit var edtCfgCorrecaoVelocidade: EditText
+    private lateinit var txtCorrecaoVelocidade: TextView
+
+    // Diagnóstico de falhas: motor e parte elétrica (v1.5)
+    private lateinit var txtDiagnosticoResumo: TextView
+    private lateinit var txtDiagnosticoMotor: TextView
+    private lateinit var txtDiagnosticoEletrica: TextView
+    private var ultimoDiagnosticoTexto: String? = null
 
     // Relatório final de desempenho (v1.3)
     private lateinit var txtRelatorioStatus: TextView
@@ -190,6 +198,11 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
         edtCfgPreco = findViewById(R.id.edtCfgPreco)
         edtCfgReferencia = findViewById(R.id.edtCfgReferencia)
         edtCfgTanque = findViewById(R.id.edtCfgTanque)
+        edtCfgCorrecaoVelocidade = findViewById(R.id.edtCfgCorrecaoVelocidade)
+        txtCorrecaoVelocidade = findViewById(R.id.txtCorrecaoVelocidade)
+        txtDiagnosticoResumo = findViewById(R.id.txtDiagnosticoResumo)
+        txtDiagnosticoMotor = findViewById(R.id.txtDiagnosticoMotor)
+        txtDiagnosticoEletrica = findViewById(R.id.txtDiagnosticoEletrica)
         gaugeVelocidade = findViewById(R.id.gaugeVelocidade)
         gaugeRotacao = findViewById(R.id.gaugeRotacao)
         barTemp = findViewById(R.id.barTemp)
@@ -253,6 +266,17 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
             salvarLitrosRestantesManual()
         }
         findViewById<Button>(R.id.btnSalvarConfig).setOnClickListener { salvarConfiguracoes() }
+        findViewById<Button>(R.id.btnVerificarFalhas).setOnClickListener { verificarFalhas() }
+        findViewById<Button>(R.id.btnVerificarFalhasPainel).setOnClickListener {
+            mostrarSecao(secFalhas)
+            verificarFalhas()
+        }
+        findViewById<Button>(R.id.btnCompartilharDiagnostico).setOnClickListener {
+            compartilharDiagnostico()
+        }
+        findViewById<Button>(R.id.btnCopiarDiagnostico).setOnClickListener {
+            copiarDiagnostico()
+        }
         findViewById<Button>(R.id.btnLerFalhas).setOnClickListener { lerFalhas(modo = 3) }
         findViewById<Button>(R.id.btnLerPendentes).setOnClickListener { lerFalhas(modo = 7) }
         findViewById<Button>(R.id.btnApagarFalhas).setOnClickListener { confirmarApagarFalhas() }
@@ -407,6 +431,7 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
     private fun preencherCamposConfiguracao() {
         edtCfgPreco.setText(formatarDecimal(config.precoGasolinaReais, 2))
         edtCfgReferencia.setText(formatarDecimal(config.consumoReferenciaKmPorLitro, 1))
+        edtCfgCorrecaoVelocidade.setText(formatarCorrecao(config.correcaoVelocidadeKmh))
         edtCfgTanque.setText(
             if (config.capacidadeTanqueLitros > 0.0) {
                 formatarDecimal(config.capacidadeTanqueLitros, 1)
@@ -434,7 +459,8 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
             txtConfigAtual,
             "Valores atuais: gasolina R$ ${formatarDecimal(config.precoGasolinaReais, 2)}/litro • " +
                 "consumo de referência ${formatarDecimal(config.consumoReferenciaKmPorLitro, 1)} km/l • " +
-                "capacidade do tanque: $tanque"
+                "capacidade do tanque: $tanque • " +
+                "correção da velocidade: ${formatarCorrecao(config.correcaoVelocidadeKmh)} km/h"
         )
     }
 
@@ -443,6 +469,7 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
         val referencia = FuelMath.parseDecimal(edtCfgReferencia.text.toString())
         val tanqueTexto = edtCfgTanque.text.toString().trim()
         val tanque = if (tanqueTexto.isEmpty()) 0.0 else FuelMath.parseDecimal(tanqueTexto)
+        val correcao = FuelMath.parseDecimal(edtCfgCorrecaoVelocidade.text.toString())
         when {
             preco == null || preco <= 0.0 -> {
                 mostrarToast("Informe o preço da gasolina por litro (ex.: 6,34).")
@@ -456,14 +483,23 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
                 mostrarToast("Capacidade do tanque inválida. Deixe vazio se ainda não souber.")
                 return
             }
+            correcao == null || !DiagnosticoMath.correcaoValida(correcao) -> {
+                mostrarToast(
+                    "Correção da velocidade inválida. Use um valor entre -15 e +15 " +
+                        "(no seu carro o padrão é -2)."
+                )
+                return
+            }
         }
         val precoOk = preco ?: return
         val referenciaOk = referencia ?: return
         val tanqueOk = tanque ?: return
+        val correcaoOk = correcao ?: return
         config = config.copy(
             precoGasolinaReais = precoOk,
             consumoReferenciaKmPorLitro = referenciaOk,
-            capacidadeTanqueLitros = tanqueOk
+            capacidadeTanqueLitros = tanqueOk,
+            correcaoVelocidadeKmh = correcaoOk
         )
         configStore.salvar(config)
         ObdService.atualizarAposConfiguracao()
@@ -473,7 +509,9 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
         registrarLog(
             "Configurações salvas: gasolina R$ ${formatarDecimal(precoOk, 2)}/l, " +
                 "referência ${formatarDecimal(referenciaOk, 1)} km/l, " +
-                "tanque ${if (tanqueOk > 0.0) formatarDecimal(tanqueOk, 1) + " l" else "não informado"}."
+                "tanque ${if (tanqueOk > 0.0) formatarDecimal(tanqueOk, 1) + " l" else "não informado"}, " +
+                "correção da velocidade ${formatarCorrecao(correcaoOk)} km/h " +
+                "(vale dali em diante, sem reescrever o já contado)."
         )
     }
 
@@ -1050,6 +1088,20 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
             if (velocidade != null) "Velocidade: $velocidade km/h" else "Velocidade: -- km/h"
         )
         atualizarMedidores(velocidade, rpm)
+        val velocidadeCarro = estado.velocidadeCarroKmh
+        definirTexto(
+            txtCorrecaoVelocidade,
+            if (velocidadeCarro != null && velocidade != null) {
+                "Velocidade precisa: carro $velocidadeCarro → exibido " +
+                    "$velocidade km/h (correção " +
+                    "${formatarCorrecao(estado.correcaoVelocidadeKmh)} km/h, " +
+                    "editável em Configurações)"
+            } else {
+                "Velocidade precisa: correção de " +
+                    "${formatarCorrecao(estado.correcaoVelocidadeKmh)} km/h " +
+                    "(editável em Configurações)"
+            }
+        )
         atualizarTemperaturaMotor(estado.temperaturaMotorC)
 
         val tensao = estado.tensaoV
@@ -1566,6 +1618,436 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
     // Falhas (DTC)
     // ------------------------------------------------------------------
 
+    // ------------------------------------------------------------------
+    // Verificar falhas: motor e parte elétrica em um toque (v1.5)
+    // ------------------------------------------------------------------
+
+    /**
+     * Varredura completa usando a conexão do serviço (trava de um
+     * comando por vez no cliente): não derruba o loop de leitura nem a
+     * viagem. Progresso na tela; NO DATA/erro viram não informado, sem
+     * inventar resultado. Desconectado, pede para conectar.
+     */
+    private fun verificarFalhas() {
+        if (!ObdService.conectado()) {
+            mostrarToast("Conecte no adaptador primeiro para verificar as falhas.")
+            definirTexto(
+                txtDiagnosticoResumo,
+                "Desconectado: conecte no carro (chave ligada) e toque em " +
+                    "VERIFICAR FALHAS. Sem conexão não há leitura, e o app " +
+                    "não inventa resultado."
+            )
+            return
+        }
+        if (operacaoFalhasRodando) {
+            mostrarToast("Já há uma verificação de falhas em andamento. Aguarde.")
+            return
+        }
+        operacaoFalhasRodando = true
+        thread(name = "obd2-verificar-falhas") {
+            try {
+                executarVerificacaoFalhas()
+            } catch (e: Exception) {
+                definirTexto(
+                    txtDiagnosticoResumo,
+                    "A verificação foi interrompida: ${e.message ?: "erro desconhecido"}. " +
+                        "Confira a conexão e tente de novo."
+                )
+                registrarLog("Verificar falhas falhou: ${e.message}")
+            } finally {
+                operacaoFalhasRodando = false
+            }
+        }
+    }
+
+    private fun comandoDiagnostico(
+        comando: String,
+        prazoMs: Long = 4_000L
+    ): Elm327Client.Resposta {
+        return ObdService.enviarComando(comando, prazoMs)
+            ?: Elm327Client.Resposta(comando, "", "sem conexão com o adaptador")
+    }
+
+    /**
+     * Códigos de um modo de falha. Lista vazia = central respondeu sem
+     * códigos (inclusive NO DATA); null = não foi possível ler.
+     */
+    private fun codigosDoModo(modo: Int, comando: String): List<String>? {
+        val resposta = comandoDiagnostico(comando, PRAZO_FALHAS_MS)
+        return when {
+            resposta.ok -> ObdParser.codigosDeFalha(resposta.textoBruto, modo)
+            resposta.erro?.contains("NO DATA") == true -> emptyList()
+            else -> null
+        }
+    }
+
+    private fun executarVerificacaoFalhas() {
+        val quando = System.currentTimeMillis()
+
+        definirTexto(txtDiagnosticoResumo, "Verificando... lendo falhas do motor (confirmadas)...")
+        val confirmadas = codigosDoModo(3, "03")
+        definirTexto(txtDiagnosticoResumo, "Verificando... lendo falhas pendentes...")
+        val pendentes = codigosDoModo(7, "07")
+        definirTexto(txtDiagnosticoResumo, "Verificando... lendo falhas permanentes...")
+        val permanentes = codigosDoModo(10, "0A")
+        definirTexto(
+            txtDiagnosticoResumo,
+            "Verificando... luz da injeção e monitores de prontidão..."
+        )
+        val respMonitores = comandoDiagnostico("0101")
+        val monitores = if (respMonitores.ok) {
+            ObdParser.estadoMonitores(respMonitores.textoBruto)
+        } else {
+            null
+        }
+
+        definirTexto(txtDiagnosticoResumo, "Verificando... testando parte elétrica...")
+        val respTensaoAdaptador = comandoDiagnostico("ATRV")
+        var tensao = if (respTensaoAdaptador.ok) {
+            ObdParser.tensaoAdaptadorV(respTensaoAdaptador.textoBruto)
+        } else {
+            null
+        }
+        var fonteTensao = "leitura do adaptador (ATRV)"
+        if (tensao == null) {
+            val respTensaoModulo = comandoDiagnostico("0142")
+            tensao = if (respTensaoModulo.ok) {
+                ObdParser.tensaoModuloV(respTensaoModulo.textoBruto)
+            } else {
+                null
+            }
+            fonteTensao = "módulo do carro (PID 0142)"
+        }
+        val respRpm = comandoDiagnostico("010C")
+        val rpm = if (respRpm.ok) ObdParser.rpm(respRpm.textoBruto) else null
+        val motorLigado = rpm != null && rpm > 400
+        if (tensao != null) {
+            gravarMedicaoEletrica(tensao, motorLigado, quando)
+        }
+
+        definirTexto(txtDiagnosticoResumo, "Verificando... leituras do motor...")
+        val respTemp = comandoDiagnostico("0105")
+        val tempMotor = if (respTemp.ok) {
+            ObdParser.temperaturaMotorC(respTemp.textoBruto)
+        } else {
+            null
+        }
+        val respCarga = comandoDiagnostico("0104")
+        val carga = if (respCarga.ok) {
+            ObdParser.cargaMotorPercent(respCarga.textoBruto)
+        } else {
+            null
+        }
+        val respAcelerador = comandoDiagnostico("0111")
+        val acelerador = if (respAcelerador.ok) {
+            ObdParser.aceleradorPercent(respAcelerador.textoBruto)
+        } else {
+            null
+        }
+        val respMaf = comandoDiagnostico("0110")
+        val maf = if (respMaf.ok) {
+            ObdParser.mafGramasPorSegundo(respMaf.textoBruto)
+        } else {
+            null
+        }
+        val respMap = comandoDiagnostico("010B")
+        val map = if (respMap.ok) ObdParser.pressaoColetorKpa(respMap.textoBruto) else null
+        val respAjusteCurto = comandoDiagnostico("0106")
+        val ajusteCurto = if (respAjusteCurto.ok) {
+            ObdParser.ajusteCombustivelPercent(respAjusteCurto.textoBruto, "06")
+        } else {
+            null
+        }
+        val respAjusteLongo = comandoDiagnostico("0107")
+        val ajusteLongo = if (respAjusteLongo.ok) {
+            ObdParser.ajusteCombustivelPercent(respAjusteLongo.textoBruto, "07")
+        } else {
+            null
+        }
+        val respAvanco = comandoDiagnostico("010E")
+        val avanco = if (respAvanco.ok) {
+            ObdParser.avancoIgnicaoGraus(respAvanco.textoBruto)
+        } else {
+            null
+        }
+
+        // Agrupa todos os códigos lidos por sistema.
+        val entradas = mutableListOf<Pair<String, TipoFalha>>()
+        confirmadas?.forEach { entradas.add(it to TipoFalha.CONFIRMADA) }
+        pendentes?.forEach { entradas.add(it to TipoFalha.PENDENTE) }
+        permanentes?.forEach { entradas.add(it to TipoFalha.PERMANENTE) }
+        val porSistema = entradas.groupBy { DiagnosticoMath.sistemaDoCodigo(it.first) }
+        val totalFalhas = entradas.size
+        val nivelEletrica = DiagnosticoMath.avaliarTensao(tensao, motorLigado)
+        val atencaoEletrica = nivelEletrica == NivelDiagnostico.ATENCAO ||
+            nivelEletrica == NivelDiagnostico.CRITICO ||
+            porSistema.containsKey(SistemaFalha.ELETRICA_SENSORES)
+
+        val textoResumo = buildString {
+            appendLine("RESUMO DA VERIFICAÇÃO — ${formatoData.format(Date(quando))}")
+            when {
+                totalFalhas == 0 && confirmadas != null && pendentes != null ->
+                    appendLine("Sem falhas encontradas nesta verificação.")
+                totalFalhas > 0 -> {
+                    val partes = SistemaFalha.values()
+                        .filter { porSistema.containsKey(it) }
+                        .joinToString(", ") {
+                            "${porSistema[it]?.size ?: 0} em ${it.rotulo}"
+                        }
+                    appendLine("$totalFalhas falha(s) encontrada(s): $partes.")
+                }
+                else ->
+                    appendLine("Não foi possível ler os códigos de falha nesta verificação.")
+            }
+            if (permanentes == null) {
+                appendLine(
+                    "Falhas permanentes (modo 0A): não foi possível ler " +
+                        "(o carro/adaptador não respondeu a esse modo)."
+                )
+            }
+            if (monitores != null) {
+                appendLine(
+                    if (monitores.luzInjecaoAcesa) {
+                        "Luz da injeção (MIL): ACESA, com ${monitores.numeroFalhas} " +
+                            "falha(s) confirmada(s) segundo a central."
+                    } else {
+                        "Luz da injeção (MIL): apagada."
+                    }
+                )
+            } else {
+                appendLine("Luz da injeção/monitores (0101): não informado pelo carro.")
+            }
+            append(
+                when {
+                    nivelEletrica == NivelDiagnostico.CRITICO ->
+                        "Parte elétrica: ATENÇÃO — tensão em faixa crítica " +
+                            "(veja o card abaixo)."
+                    atencaoEletrica ->
+                        "Parte elétrica: atenção em algum item (veja o card abaixo)."
+                    nivelEletrica == NivelDiagnostico.NORMAL ->
+                        "Parte elétrica: tensão dentro do esperado nesta leitura."
+                    else -> "Parte elétrica: tensão não informada nesta leitura."
+                }
+            )
+        }
+
+        val textoMotor = buildString {
+            appendLine("MOTOR")
+            if (monitores != null) {
+                val suportados = monitores.suportados
+                appendLine(
+                    "Monitores de prontidão: ${monitores.prontos.size} de " +
+                        "${suportados.size} prontos."
+                )
+                if (monitores.naoProntos.isNotEmpty()) {
+                    appendLine(
+                        "Ainda não prontos: " +
+                            monitores.naoProntos.joinToString(", ") { it.nome } +
+                            " (normal logo após apagar falhas ou desligar a bateria; " +
+                            "rodar em condições variadas completa os testes)."
+                    )
+                }
+            }
+            appendLine(
+                "Temperatura do motor: " +
+                    textoInteiroOuIndisponivel(tempMotor, "°C") +
+                    " (${DiagnosticoMath.avaliarTemperaturaMotor(tempMotor).rotulo}; " +
+                    "atenção a partir de 105 °C, crítico a partir de 115 °C)"
+            )
+            appendLine("Rotação: " + textoInteiroOuIndisponivel(rpm, "RPM"))
+            appendLine("Carga do motor: " + textoPercentOuIndisponivel(carga))
+            appendLine("Acelerador: " + textoPercentOuIndisponivel(acelerador))
+            appendLine(
+                "Massa de ar (MAF): " +
+                    textoDecimalOuIndisponivel(maf, 2, "g/s")
+            )
+            appendLine(
+                "Pressão do coletor (MAP): " +
+                    textoInteiroOuIndisponivel(map, "kPa")
+            )
+            appendLine(
+                "Ajuste de combustível curto prazo: " +
+                    textoAjusteCombustivel(ajusteCurto)
+            )
+            appendLine(
+                "Ajuste de combustível longo prazo: " +
+                    textoAjusteCombustivel(ajusteLongo)
+            )
+            appendLine(
+                "Avanço de ignição: " +
+                    textoDecimalOuIndisponivel(avanco, 1, "graus")
+            )
+            append(textoCodigosAgrupados(porSistema, entradas.isEmpty()))
+        }
+
+        val textoEletrica = buildString {
+            appendLine("PARTE ELÉTRICA")
+            appendLine(
+                "Tensão agora: " +
+                    if (tensao != null) {
+                        "${formatarDecimal(tensao, 2)} V ($fonteTensao), " +
+                            if (motorLigado) "motor ligado" else "motor desligado"
+                    } else {
+                        "não informada pelo carro/adaptador"
+                    }
+            )
+            appendLine(
+                "Leitura: ${nivelEletrica.rotulo} — " +
+                    DiagnosticoMath.explicarTensao(tensao, motorLigado) + "."
+            )
+            appendLine(textoMedicoesEletricas())
+            appendLine(
+                "Teste em duas etapas: 1) com o motor desligado (chave ligada), " +
+                    "toque em VERIFICAR FALHAS e anote a tensão da bateria; " +
+                    "2) ligue o motor e verifique de novo para ver o " +
+                    "carregamento do alternador. As duas medições ficam " +
+                    "registradas acima."
+            )
+            append(
+                "Isto é leitura indicativa pela porta OBD2, não teste " +
+                    "completo de bateria/alternador: partida pesada, luzes " +
+                    "fracas ou tensão fora da faixa pedem teste com " +
+                    "multímetro e, se preciso, eletricista."
+            )
+        }
+
+        ultimoDiagnosticoTexto = buildString {
+            appendLine("🔧 VERIFICAÇÃO DE FALHAS — Meu Carro OBD2")
+            appendLine(textoResumo)
+            appendLine()
+            appendLine(textoMotor)
+            appendLine()
+            append(textoEletrica)
+        }
+        definirTexto(txtDiagnosticoResumo, textoResumo)
+        definirTexto(txtDiagnosticoMotor, textoMotor)
+        definirTexto(txtDiagnosticoEletrica, textoEletrica)
+        registrarLog(
+            "Verificação de falhas concluída: $totalFalhas código(s), " +
+                "tensão ${tensao?.let { formatarDecimal(it, 2) + " V" } ?: "não informada"}."
+        )
+    }
+
+    /** Códigos agrupados por sistema, com severidade e explicação. */
+    private fun textoCodigosAgrupados(
+        porSistema: Map<SistemaFalha, List<Pair<String, TipoFalha>>>,
+        nenhumCodigo: Boolean
+    ): String {
+        if (nenhumCodigo) {
+            return "Códigos de falha: nenhum código lido nesta verificação."
+        }
+        return buildString {
+            appendLine("Códigos de falha por sistema:")
+            for (sistema in SistemaFalha.values()) {
+                val lista = porSistema[sistema] ?: continue
+                appendLine("${sistema.rotulo} (${lista.size}):")
+                for ((codigo, tipo) in lista) {
+                    val descricao = DtcDictionary.descricao(codigo)
+                    append(
+                        "• $codigo (${tipo.rotulo}, severidade " +
+                            "${DiagnosticoMath.severidadeDoCodigo(codigo, tipo)}) — "
+                    )
+                    appendLine(
+                        descricao
+                            ?: "significado não cadastrado neste app; " +
+                            "consulte o manual do carro ou um mecânico"
+                    )
+                }
+            }
+            append(
+                "Código de falha indica onde investigar; não é diagnóstico " +
+                    "fechado nem diz a causa definitiva."
+            )
+        }
+    }
+
+    private fun textoAjusteCombustivel(percent: Double?): String {
+        if (percent == null) return "-- % (não informado pelo carro)"
+        val sinal = if (percent > 0.0) "+" else ""
+        return "$sinal${formatarDecimal(percent, 1)} % " +
+            "(${DiagnosticoMath.avaliarAjusteCombustivel(percent).rotulo}; " +
+            "perto de 0 % é o esperado)"
+    }
+
+    /** Guarda a tensão medida desligado/ligado para o teste em 2 etapas. */
+    private fun gravarMedicaoEletrica(tensaoV: Double, motorLigado: Boolean, quando: Long) {
+        try {
+            val prefs = getSharedPreferences(PREFS_DIAGNOSTICO, Context.MODE_PRIVATE)
+            val editor = prefs.edit()
+            if (motorLigado) {
+                editor.putFloat(CHAVE_TENSAO_LIGADO, tensaoV.toFloat())
+                editor.putLong(CHAVE_QUANDO_LIGADO, quando)
+            } else {
+                editor.putFloat(CHAVE_TENSAO_DESLIGADO, tensaoV.toFloat())
+                editor.putLong(CHAVE_QUANDO_DESLIGADO, quando)
+            }
+            editor.apply()
+        } catch (e: Exception) {
+            registrarLog("Gravar medição elétrica falhou: ${e.message}")
+        }
+    }
+
+    private fun textoMedicoesEletricas(): String {
+        val prefs = getSharedPreferences(PREFS_DIAGNOSTICO, Context.MODE_PRIVATE)
+        fun linha(rotulo: String, chaveTensao: String, chaveQuando: String, ligado: Boolean): String {
+            val tensao = prefs.getFloat(chaveTensao, Float.NaN)
+            if (tensao.isNaN()) return "$rotulo: ainda não medido."
+            val quando = prefs.getLong(chaveQuando, 0L)
+            val dataTexto = if (quando > 0L) {
+                " em ${formatoData.format(Date(quando))}"
+            } else {
+                ""
+            }
+            val nivel = DiagnosticoMath.avaliarTensao(tensao.toDouble(), ligado)
+            return "$rotulo: ${formatarDecimal(tensao.toDouble(), 2)} V$dataTexto " +
+                "(${nivel.rotulo})"
+        }
+        return linha(
+            "Bateria (motor desligado)",
+            CHAVE_TENSAO_DESLIGADO, CHAVE_QUANDO_DESLIGADO, ligado = false
+        ) + "\n" + linha(
+            "Carregamento (motor ligado)",
+            CHAVE_TENSAO_LIGADO, CHAVE_QUANDO_LIGADO, ligado = true
+        )
+    }
+
+    private fun compartilharDiagnostico() {
+        val texto = ultimoDiagnosticoTexto
+        if (texto == null) {
+            mostrarToast("Toque em VERIFICAR FALHAS primeiro para gerar o diagnóstico.")
+            return
+        }
+        val intencao = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Verificação de falhas — Meu Carro OBD2")
+            putExtra(Intent.EXTRA_TEXT, texto)
+        }
+        try {
+            startActivity(Intent.createChooser(intencao, "Compartilhar diagnóstico"))
+        } catch (e: Exception) {
+            mostrarToast("Não foi possível abrir o compartilhamento neste aparelho.")
+            registrarLog("Falha ao compartilhar diagnóstico: ${e.message}")
+        }
+    }
+
+    private fun copiarDiagnostico() {
+        val texto = ultimoDiagnosticoTexto
+        if (texto == null) {
+            mostrarToast("Toque em VERIFICAR FALHAS primeiro para gerar o diagnóstico.")
+            return
+        }
+        val areaTransferencia =
+            getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        if (areaTransferencia == null) {
+            mostrarToast("Área de transferência indisponível neste aparelho.")
+            return
+        }
+        areaTransferencia.setPrimaryClip(
+            ClipData.newPlainText("Diagnóstico Meu Carro OBD2", texto)
+        )
+        mostrarToast("Diagnóstico copiado. É só colar onde quiser.")
+    }
+
     private fun lerFalhas(modo: Int) {
         val rotulo = if (modo == 7) "pendentes" else "confirmadas"
 
@@ -1592,17 +2074,20 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
                     } else {
                         buildString {
                             append("Falhas $rotulo encontradas (${codigos.size}):\n")
-                            for (codigo in codigos) {
-                                val descricao = DtcDictionary.descricao(codigo)
-                                append("• $codigo — ")
-                                append(
-                                    descricao
-                                        ?: "significado não cadastrado neste app; " +
-                                        "consulte o manual do carro ou um mecânico"
-                                )
-                                append("\n")
+                            val tipo = if (modo == 7) {
+                                TipoFalha.PENDENTE
+                            } else {
+                                TipoFalha.CONFIRMADA
                             }
-                            append("Código de falha indica onde investigar; não é diagnóstico fechado.")
+                            val entradas = codigos.map { it to tipo }
+                            append(
+                                textoCodigosAgrupados(
+                                    entradas.groupBy {
+                                        DiagnosticoMath.sistemaDoCodigo(it.first)
+                                    },
+                                    nenhumCodigo = false
+                                )
+                            )
                         }
                     }
                 }
@@ -1868,6 +2353,16 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
         return String.format(Locale("pt", "BR"), "%.${casas}f", valor)
     }
 
+    /** Correção com sinal e sem casa inútil: -2, -1,5, 0, +3. */
+    private fun formatarCorrecao(correcaoKmh: Double): String {
+        val texto = if (correcaoKmh == correcaoKmh.toInt().toDouble()) {
+            correcaoKmh.toInt().toString()
+        } else {
+            formatarDecimal(correcaoKmh, 1)
+        }
+        return if (correcaoKmh > 0.0) "+$texto" else texto
+    }
+
     companion object {
         private const val CODIGO_PERMISSAO_BLUETOOTH = 1001
         private const val CODIGO_PERMISSAO_NOTIFICACAO = 1002
@@ -1876,5 +2371,10 @@ class MainActivity : AppCompatActivity(), ObdService.Ouvinte {
         private const val COR_OK = "#69F0AE"
         private const val COR_AVISO = "#FFD54F"
         private const val COR_ERRO = "#FF8A80"
+        private const val PREFS_DIAGNOSTICO = "diagnostico_eletrica"
+        private const val CHAVE_TENSAO_DESLIGADO = "tensao_motor_desligado"
+        private const val CHAVE_QUANDO_DESLIGADO = "quando_motor_desligado"
+        private const val CHAVE_TENSAO_LIGADO = "tensao_motor_ligado"
+        private const val CHAVE_QUANDO_LIGADO = "quando_motor_ligado"
     }
 }
