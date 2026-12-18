@@ -41,7 +41,12 @@ data class EstadoObd(
     val mensagem: String = "Desconectado",
     val nomeAdaptador: String = "",
     val rpm: Int? = null,
+    /** Velocidade exibida/contada, já com a correção aplicada (v1.5). */
     val velocidadeKmh: Int? = null,
+    /** Velocidade crua que o carro informou, antes da correção. */
+    val velocidadeCarroKmh: Int? = null,
+    /** Correção configurada somada à velocidade do carro, em km/h. */
+    val correcaoVelocidadeKmh: Double = -2.0,
     val temperaturaMotorC: Int? = null,
     val tensaoV: Double? = null,
     val cargaMotorPercent: Int? = null,
@@ -144,6 +149,8 @@ class ObdService : Service() {
     // Leitura atual do painel.
     @Volatile private var rpmAtual: Int? = null
     @Volatile private var velocidadeAtualKmh: Int? = null
+    @Volatile private var velocidadeCarroAtualKmh: Int? = null
+    @Volatile private var correcaoVelocidadeAtualKmh: Double = -2.0
     @Volatile private var temperaturaMotorAtualC: Int? = null
     @Volatile private var tensaoAtualV: Double? = null
     @Volatile private var cargaAtualPercent: Int? = null
@@ -456,8 +463,27 @@ class ObdService : Service() {
         rpmAtual = rpm
 
         val respVel = cliente.enviar("010D")
-        val velocidade = if (respVel.ok) ObdParser.velocidadeKmh(respVel.textoBruto) else null
-        if (velocidade != null) algumaResposta = true
+        val velocidadeCarro = if (respVel.ok) {
+            ObdParser.velocidadeKmh(respVel.textoBruto)
+        } else {
+            null
+        }
+        if (velocidadeCarro != null) algumaResposta = true
+        // Velocidade precisa (v1.5): a correção configurada (padrão -2,
+        // medição do Franklim) é somada aqui, onde a velocidade é
+        // processada, e vale para velocímetro, distância, média/máxima
+        // do relatório e km/l instantâneo. Trocar a correção com a
+        // viagem em andamento vale dali em diante, sem reescrever o
+        // passado. Parado continua 0: nunca negativa nem fantasma.
+        val correcao = configStore.carregar().correcaoVelocidadeKmh
+        correcaoVelocidadeAtualKmh = correcao
+        velocidadeCarroAtualKmh = velocidadeCarro
+        val velocidade = velocidadeCarro?.let {
+            DiagnosticoMath.corrigirVelocidadeKmh(it, correcao)
+        }
+        val velocidadePrecisa = velocidadeCarro?.let {
+            DiagnosticoMath.corrigirVelocidadePrecisaKmh(it, correcao)
+        }
         velocidadeAtualKmh = velocidade
 
         val respTemp = cliente.enviar("0105")
@@ -513,13 +539,14 @@ class ObdService : Service() {
         mafAtualGramasPorSegundo = maf
 
         registrarEstatisticasSessao(velocidade, rpm, tempMotor, tensao, combustivel)
-        registrarAmostraSessao(velocidade, maf)
+        registrarAmostraSessao(velocidade, velocidadePrecisa, maf)
         return algumaResposta
     }
 
     private fun limparLeituraAtual() {
         rpmAtual = null
         velocidadeAtualKmh = null
+        velocidadeCarroAtualKmh = null
         temperaturaMotorAtualC = null
         tensaoAtualV = null
         cargaAtualPercent = null
@@ -570,7 +597,11 @@ class ObdService : Service() {
      * MAF. Sem MAF a distância continua contando, mas litros/km/l ficam
      * indisponíveis, sem inventar número.
      */
-    private fun registrarAmostraSessao(velocidadeKmh: Int?, mafGramasPorSegundo: Double?) {
+    private fun registrarAmostraSessao(
+        velocidadeKmh: Int?,
+        velocidadePrecisaKmh: Double?,
+        mafGramasPorSegundo: Double?
+    ) {
         val agora = System.currentTimeMillis()
         val anterior = ultimoInstanteAmostraMs
         ultimoInstanteAmostraMs = agora
@@ -586,8 +617,9 @@ class ObdService : Service() {
             val dtSegundos = (agora - anterior) / 1000.0
             // Pausa longa (reconexão etc.) não vira distância falsa.
             if (dtSegundos in 0.0..10.0) {
-                if (velocidadeKmh != null) {
-                    distanciaSessaoKm += velocidadeKmh * dtSegundos / 3600.0
+                if (velocidadePrecisaKmh != null) {
+                    // Distância com a velocidade já corrigida (v1.5).
+                    distanciaSessaoKm += velocidadePrecisaKmh * dtSegundos / 3600.0
                 }
                 if (mafGramasPorSegundo != null && mafGramasPorSegundo > 0.0) {
                     val litrosPorHora = ObdParser.litrosPorHoraEstimados(mafGramasPorSegundo)
@@ -826,14 +858,16 @@ class ObdService : Service() {
                 } else {
                     null
                 }
+                val velocidadeTexto = velocidadeAtualKmh?.let { " • $it km/h" } ?: ""
                 if (media != null) {
                     val gasto = litrosSessao * configStore.carregar().precoGasolinaReais
                     "$km • ${formatarDecimal(media, 1)} km/l • " +
-                        "R$ ${formatarDecimal(gasto, 2)} gastos (estimativa)"
+                        "R$ ${formatarDecimal(gasto, 2)} gastos (estimativa)" +
+                        velocidadeTexto
                 } else if (mafSuportado == false) {
-                    "$km • km/l indisponível (carro sem MAF)"
+                    "$km • km/l indisponível (carro sem MAF)" + velocidadeTexto
                 } else {
-                    "$km percorridos nesta viagem"
+                    "$km percorridos nesta viagem" + velocidadeTexto
                 }
             }
         }
@@ -908,6 +942,8 @@ class ObdService : Service() {
             nomeAdaptador = nomeAdaptador,
             rpm = rpmAtual,
             velocidadeKmh = velocidadeAtualKmh,
+            velocidadeCarroKmh = velocidadeCarroAtualKmh,
+            correcaoVelocidadeKmh = correcaoVelocidadeAtualKmh,
             temperaturaMotorC = temperaturaMotorAtualC,
             tensaoV = tensaoAtualV,
             cargaMotorPercent = cargaAtualPercent,
@@ -1165,9 +1201,15 @@ class ObdService : Service() {
             instancia?.registrarLog(mensagem)
         }
 
-        /** Atualiza notificação/estado após mudar configurações na tela. */
+        /**
+         * Atualiza notificação/estado após mudar configurações na tela.
+         * A correção de velocidade nova vale do próximo ciclo em diante,
+         * sem reescrever a distância já contada.
+         */
         fun atualizarAposConfiguracao() {
             instancia?.let { servico ->
+                servico.correcaoVelocidadeAtualKmh =
+                    servico.configStore.carregar().correcaoVelocidadeKmh
                 servico.atualizarNotificacao(forcar = true)
                 servico.publicarEstado()
             }
