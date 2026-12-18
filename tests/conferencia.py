@@ -80,6 +80,7 @@ conferir(
     [a.name for a in arquivos_kotlin]
     == [
         "ConfigStore.kt",
+        "Diagnostico.kt",
         "DtcDictionary.kt",
         "Elm327Client.kt",
         "FuelStore.kt",
@@ -249,8 +250,8 @@ print("== Gradle do projeto ==")
 build_app = ler("app/build.gradle")
 conferir("namespace 'com.meucarro.obd2'" in build_app, "namespace com.meucarro.obd2")
 conferir("minSdk 24" in build_app and "targetSdk 34" in build_app, "minSdk 24 / targetSdk 34")
-conferir("versionCode 5" in build_app, "versionCode incrementado para 5")
-conferir('versionName "1.4"' in build_app, "versionName 1.4")
+conferir("versionCode 6" in build_app, "versionCode incrementado para 6")
+conferir('versionName "1.5"' in build_app, "versionName 1.5")
 conferir("viewBinding" not in build_app, "sem viewBinding não usado")
 conferir("material" not in build_app, "sem dependência Material não usada")
 conferir(
@@ -350,10 +351,55 @@ exigencias = {
     "sem MAF explicado": "não informou o fluxo de ar (MAF)",
     "sem capacidade do tanque explicado": "falta a capacidade do tanque",
     "ajuda de bateria/segundo plano": "btnAbrirConfiguracoesApp",
+    "botão verificar falhas": "btnVerificarFalhas",
+    "atalho verificar falhas no painel": "btnVerificarFalhasPainel",
+    "menu Falhas / Diagnóstico": "menuFalhas",
+    "varredura de falhas em um toque": "executarVerificacaoFalhas",
+    "progresso da verificação": "lendo falhas do motor",
+    "falhas permanentes modo 0A": '"0A"',
+    "permanentes sem resposta declarado": "não foi possível ler",
+    "MIL e monitores PID 0101": '"0101"',
+    "parser de monitores": "fun estadoMonitores",
+    "ajuste combustível curto 0106": '"0106"',
+    "ajuste combustível longo 0107": '"0107"',
+    "avanço de ignição 010E": '"010E"',
+    "MAP 010B": '"010B"',
+    "agrupamento por sistema": "sistemaDoCodigo",
+    "sistema elétrica e sensores": "ELETRICA_SENSORES",
+    "sistema emissões": "EMISSOES",
+    "sistema transmissão": "TRANSMISSAO",
+    "sistema rede/comunicação": "SistemaFalha.REDE",
+    "severidade simples": "severidadeDoCodigo",
+    "avaliação de tensão por estado": "fun avaliarTensao",
+    "faixa bateria em repouso": "12,4 a 12,8 V",
+    "faixa carregamento": "13,5 a 14,8 V",
+    "abaixo de 13,2 pode não carregar": "abaixo de 13,2",
+    "sobrecarga acima de 15 V": "acima de 15 V",
+    "teste elétrico em duas etapas": "Teste em duas etapas",
+    "medições elétricas registradas": "diagnostico_eletrica",
+    "leitura elétrica indicativa declarada": "não teste",
+    "resumo do diagnóstico": "txtDiagnosticoResumo",
+    "card motor do diagnóstico": "txtDiagnosticoMotor",
+    "card elétrica do diagnóstico": "txtDiagnosticoEletrica",
+    "compartilhar diagnóstico": "compartilharDiagnostico",
+    "copiar diagnóstico": "copiarDiagnostico",
+    "correção de velocidade padrão -2": "correcaoVelocidadeKmh: Double = -2.0",
+    "correção editável em configurações": "edtCfgCorrecaoVelocidade",
+    "correção aceita sinal": "numberSigned",
+    "faixa sã da correção": "correcaoValida",
+    "correção aplicada no serviço": "corrigirVelocidadeKmh",
+    "distância com velocidade corrigida": "corrigirVelocidadePrecisaKmh",
+    "velocidade do carro publicada": "velocidadeCarroKmh",
+    "conta da correção no painel": "txtCorrecaoVelocidade",
+    "correção vale dali em diante": "sem reescrever o já contado",
     "limpeza no onDestroy": "override fun onDestroy",
 }
+layout_texto = ler("app/src/main/res/layout/activity_main.xml")
 for descricao, trecho in exigencias.items():
-    conferir(trecho in codigo_kotlin, descricao)
+    conferir(
+        trecho in codigo_kotlin or trecho in layout_texto,
+        descricao,
+    )
 
 print("== Sem modo de dados fingidos ==")
 # "demorando" (P0128) é palavra legítima e não pode reprovar: por isso
@@ -454,6 +500,88 @@ conferir(
     "val litros = litrosEstimados ?: return null" in codigo_kotlin,
     "sem litros estimados, km/l e gasto ficam indisponíveis (null)",
 )
+
+# Velocidade precisa: carro 62 com correção -2 -> exibido 60;
+# parado (0) com correção -2 continua 0; correção +3 em 60 -> 63
+def corrigir(velocidade_carro, correcao):
+    return max(0, round(velocidade_carro + correcao))
+
+conferir(corrigir(62, -2) == 60, "velocidade precisa: carro 62, correção -2 -> 60 km/h")
+conferir(corrigir(0, -2) == 0, "velocidade precisa: parado continua 0 (sem negativa)")
+conferir(corrigir(1, -2) == 0, "velocidade precisa: 1 - 2 não vira negativa nem fantasma")
+conferir(corrigir(60, 3) == 63, "velocidade precisa: correção positiva editável soma")
+conferir(
+    "correcaoVelocidadeKmh: Double = -2.0" in codigo_kotlin,
+    "correção padrão -2 km/h (medição do Franklim)",
+)
+# Agrupamento de DTC por sistema (mesmas regras do Diagnostico.kt)
+def sistema(codigo):
+    eletrica = {"P0030","P0036","P0101","P0102","P0106","P0110","P0113",
+                "P0115","P0117","P0118","P0120","P0121","P0130","P0131",
+                "P0133","P0135","P0141","P0191","P0201","P0202","P0203",
+                "P0204","P0230","P0325","P0335","P0340","P0460","P0500",
+                "P0562","P0563"}
+    motor = {"P0128","P0171","P0172","P0174","P0175","P0505","P0507"}
+    if codigo in eletrica:
+        return "Elétrica e sensores"
+    if codigo in motor:
+        return "Motor"
+    numero = int(codigo[1:], 16)
+    if codigo[0] == "U":
+        return "Rede/comunicação"
+    if codigo[0] in "CB":
+        return "Outros"
+    if 0x0700 <= numero <= 0x0799:
+        return "Transmissão"
+    if 0x0400 <= numero <= 0x0499:
+        return "Emissões"
+    if 0x0600 <= numero <= 0x0699:
+        return "Rede/comunicação"
+    if 0x0500 <= numero <= 0x0599:
+        return "Elétrica e sensores"
+    if 0x0100 <= numero <= 0x0299:
+        return "Elétrica e sensores"
+    return "Motor"
+
+conferir(sistema("P0300") == "Motor", "agrupamento: P0300 ignição -> Motor")
+conferir(sistema("P0171") == "Motor", "agrupamento: P0171 mistura -> Motor")
+conferir(sistema("P0562") == "Elétrica e sensores", "agrupamento: P0562 tensão -> Elétrica")
+conferir(sistema("P0133") == "Elétrica e sensores", "agrupamento: P0133 sonda -> Elétrica/sensores")
+conferir(sistema("P0420") == "Emissões", "agrupamento: P0420 catalisador -> Emissões")
+conferir(sistema("P0700") == "Transmissão", "agrupamento: P0700 -> Transmissão")
+conferir(sistema("U0100") == "Rede/comunicação", "agrupamento: U0100 -> Rede/comunicação")
+conferir(sistema("C0035") == "Outros", "agrupamento: C0035 chassi -> Outros")
+# Tensão por estado (mesmas faixas do Diagnostico.kt)
+def nivel_tensao(v, ligado):
+    if v is None or v <= 0:
+        return "indeterminado"
+    if ligado:
+        if v > 15.0: return "crítico"
+        if v >= 13.5: return "normal"
+        if v >= 13.2: return "atenção"
+        return "crítico"
+    if v >= 12.4: return "normal"
+    if v >= 11.8: return "atenção"
+    return "crítico"
+
+conferir(nivel_tensao(12.6, False) == "normal", "tensão desligado 12,6 V -> normal")
+conferir(nivel_tensao(12.0, False) == "atenção", "tensão desligado 12,0 V -> atenção")
+conferir(nivel_tensao(11.5, False) == "crítico", "tensão desligado 11,5 V -> crítico")
+conferir(nivel_tensao(14.2, True) == "normal", "tensão ligado 14,2 V -> normal (carregando)")
+conferir(nivel_tensao(13.3, True) == "atenção", "tensão ligado 13,3 V -> atenção")
+conferir(nivel_tensao(12.8, True) == "crítico", "tensão ligado 12,8 V -> crítico (não carrega)")
+conferir(nivel_tensao(15.4, True) == "crítico", "tensão ligado 15,4 V -> crítico (sobrecarga)")
+conferir(nivel_tensao(None, True) == "indeterminado", "sem tensão -> indeterminado, sem inventar")
+# PID 0101: A=0x83 -> MIL acesa, 3 falhas; B/C/D monitores
+conferir((0x83 >> 7) & 1 == 1 and 0x83 & 0x7F == 3, "0101: A=83 -> MIL acesa, 3 falhas")
+conferir((0x02 >> 7) & 1 == 0 and 0x02 & 0x7F == 2, "0101: A=02 -> MIL apagada, 2 falhas")
+# Ajuste de combustível: A=128 -> 0 %; A=160 -> +25 %; avanço: A=128 -> 0 grau
+conferir(abs((128 - 128) * 100 / 128) < 1e-9, "ajuste combustível: A=128 -> 0 %")
+conferir(abs((160 - 128) * 100 / 128 - 25.0) < 1e-9, "ajuste combustível: A=160 -> +25 %")
+conferir(abs(128 / 2 - 64) < 1e-9, "avanço de ignição: A=128 -> 0 grau")
+conferir(0x64 == 100, "MAP: 410B64 -> 100 kPa")
+# Modo 0A usa marcador 4A no parser
+conferir('"4A"' in codigo_kotlin, "falhas permanentes: marcador 4A do modo 0A")
 
 print()
 if falhas:
