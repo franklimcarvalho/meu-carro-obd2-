@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Meu Carro OBD2 v1.4: cluster, relatório final e segundo plano sem desconectar. -->
+<!-- Meu Carro OBD2 v1.5: cluster, relatório, segundo plano, diagnóstico de falhas e velocidade precisa. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -44,7 +44,7 @@
                 android:paddingTop="4dp"
                 android:paddingRight="10dp"
                 android:paddingBottom="4dp"
-                android:text="v1.4"
+                android:text="v1.5"
                 android:textColor="#69F0AE"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -168,7 +168,7 @@
                 android:minHeight="86dp"
                 android:paddingTop="10dp"
                 android:paddingBottom="8dp"
-                android:text="FALHAS DTC"
+                android:text="FALHAS / DIAGNÓSTICO"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp"
@@ -285,6 +285,15 @@
                         android:textColor="#90A4AE"
                         android:textSize="14sp" />
                 </LinearLayout>
+                <TextView
+                    android:id="@+id/txtCorrecaoVelocidade"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:text="Velocidade precisa: correção de -2 km/h (editável em Configurações)"
+                    android:textColor="#78909C"
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -559,6 +568,18 @@
                 android:textColor="#FFFFFF"
                 android:textSize="17sp"
                 android:textStyle="bold" />
+            <Button
+                android:id="@+id/btnVerificarFalhasPainel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_botao_escuro"
+                android:minHeight="60dp"
+                android:text="VERIFICAR FALHAS (MOTOR E ELÉTRICA)"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="17sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
@@ -765,10 +786,92 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:text="FALHAS (CÓDIGOS DTC)"
+                android:text="FALHAS / DIAGNÓSTICO — MOTOR E ELÉTRICA"
                 android:textColor="#29B6F6"
                 android:textSize="20sp"
                 android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Um toque verifica falhas do motor e da parte elétrica: códigos confirmados, pendentes e permanentes, luz da injeção e monitores, temperatura, ajustes de combustível e tensão da bateria/alternador. É leitura indicativa, não diagnóstico fechado nem teste completo."
+                android:textColor="#90A4AE"
+                android:textSize="14sp" />
+            <Button
+                android:id="@+id/btnVerificarFalhas"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_botao_conectar"
+                android:minHeight="64dp"
+                android:text="VERIFICAR FALHAS"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/txtDiagnosticoResumo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card_destaque"
+                android:padding="14dp"
+                android:text="Nenhuma verificação ainda. Conecte no carro e toque em VERIFICAR FALHAS."
+                android:textColor="#FFFFFF"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/txtDiagnosticoMotor"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_card"
+                android:padding="14dp"
+                android:text="MOTOR — aguardando verificação."
+                android:textColor="#FFFFFF"
+                android:textSize="16sp" />
+            <TextView
+                android:id="@+id/txtDiagnosticoEletrica"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_card"
+                android:padding="14dp"
+                android:text="PARTE ELÉTRICA — aguardando verificação."
+                android:textColor="#FFFFFF"
+                android:textSize="16sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnCompartilharDiagnostico"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_botao"
+                    android:minHeight="58dp"
+                    android:text="COMPARTILHAR"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+                <Button
+                    android:id="@+id/btnCopiarDiagnostico"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_botao_escuro"
+                    android:minHeight="58dp"
+                    android:text="COPIAR"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
             <Button
                 android:id="@+id/btnLerFalhas"
                 android:layout_width="match_parent"
@@ -812,7 +915,7 @@
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_card"
                 android:padding="14dp"
-                android:text="Nenhuma leitura de falhas ainda. Conecte no carro e toque em LER FALHAS CONFIRMADAS."
+                android:text="Leitura individual de códigos (confirmadas/pendentes) aparece aqui."
                 android:textColor="#FFFFFF"
                 android:textSize="16sp" />
         </LinearLayout>
@@ -1457,6 +1560,26 @@
                 android:background="@drawable/bg_input"
                 android:hint="Capacidade do tanque (litros), ex.: 50"
                 android:inputType="numberDecimal"
+                android:minHeight="58dp"
+                android:padding="14dp"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#78909C"
+                android:textSize="18sp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="Velocidade precisa: no seu carro o app marcava 2 km/h a mais, então a correção padrão é -2 km/h. Ela vale para o velocímetro, a distância da viagem, a velocidade média/máxima do relatório e o km/l instantâneo. Se trocar de carro ou de pneu, ajuste aqui (aceita vírgula, ex.: -1,5; faixa de -15 a +15). Trocar com a viagem em andamento vale dali em diante, sem reescrever o que já foi contado."
+                android:textColor="#90A4AE"
+                android:textSize="14sp" />
+            <EditText
+                android:id="@+id/edtCfgCorrecaoVelocidade"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_input"
+                android:hint="Correção da velocidade (km/h), ex.: -2"
+                android:inputType="numberDecimal|numberSigned"
                 android:minHeight="58dp"
                 android:padding="14dp"
                 android:textColor="#FFFFFF"
