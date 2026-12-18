@@ -49,16 +49,47 @@ Interface estilo painel de carro digital (cluster), identidade própria
   como texto (WhatsApp etc.). Litros, km/l e gasto são estimativas via
   MAF para gasolina, com o preço do litro usado na conta exibido; sem
   MAF, ficam indisponíveis.
-- **Falhas DTC** — leitura de falhas confirmadas (modo 03) e pendentes
-  (modo 07), com dicionário offline em português dos códigos mais comuns.
-  Código fora do dicionário é mostrado sem inventar significado. Apagar
-  falhas (modo 04) só com confirmação dupla.
+- **Falhas / Diagnóstico — motor e elétrica (v1.5)** — botão
+  **VERIFICAR FALHAS** (na seção e atalho no Painel) roda a varredura
+  completa em um toque, com progresso na tela, usando a conexão do
+  serviço em segundo plano sem derrubar a leitura nem a viagem:
+  códigos confirmados (03), pendentes (07) e permanentes (0A, quando o
+  carro/ELM responde; se não responder, o app diz que não foi possível
+  ler), luz da injeção (MIL) e monitores de prontidão (0101),
+  temperatura, rotação, carga, acelerador, MAF/MAP, ajustes de
+  combustível curto/longo prazo (0106/0107) e avanço de ignição (010E)
+  quando o carro informa, cada item com leitura simples
+  (normal/atenção/crítico) e faixa declarada. A parte elétrica mostra a
+  tensão da bateria/alternador (ATRV ou 0142) interpretada por estado —
+  motor desligado (referência 12,4–12,8 V) e motor ligado/carregando
+  (referência 13,5–14,8 V) — com teste orientado em duas etapas e as
+  duas medições registradas no aparelho. Os códigos são agrupados por
+  sistema (Motor, Elétrica e sensores, Emissões, Transmissão,
+  Rede/comunicação, Outros) com severidade simples e explicação em
+  português do dicionário offline; código desconhecido continua sem
+  significado inventado. Resumo no topo com data/hora e botões
+  compartilhar/copiar o diagnóstico em texto. É leitura indicativa, não
+  diagnóstico fechado nem teste completo de bateria/alternador.
+  Leitura individual de confirmadas/pendentes continua disponível e
+  apagar falhas (modo 04) só com confirmação dupla e aviso de que
+  apagar não conserta o defeito.
 - **Abastecimentos** — histórico salvo no aparelho, aceita vírgula ou
   ponto, marcação de tanque cheio, exclusão de registro e consumo médio
   tanque cheio a tanque cheio quando há dados suficientes.
-- **Configurações / Ajuda** — preço da gasolina, consumo de referência e
-  capacidade do tanque editáveis, instruções de conexão, ajuda de
-  segundo plano/bateria e log técnico.
+- **Velocidade precisa (v1.5)** — no carro do Franklim o app marcava
+  2 km/h a mais, então a **correção da velocidade** padrão é
+  **-2 km/h**, editável em Configurações (aceita vírgula, faixa de
+  -15 a +15). A velocidade exibida é a do carro mais a correção, nunca
+  negativa (parado continua 0), e vale de forma consistente para o
+  velocímetro, a distância da viagem, a velocidade média/máxima do
+  relatório, o km/l instantâneo e a velocidade na notificação. O
+  Painel mostra a conta de forma discreta (ex.: carro 62 → exibido
+  60 km/h). Trocar a correção com a viagem em andamento vale dali em
+  diante, sem reescrever o que já foi contado; ajuste se trocar de
+  carro ou de pneu.
+- **Configurações / Ajuda** — preço da gasolina, consumo de referência,
+  capacidade do tanque e correção da velocidade editáveis, instruções
+  de conexão, ajuda de segundo plano/bateria e log técnico.
 - **Segundo plano sem desconectar (v1.4)** — conectado, a conexão, o
   loop de leitura e a contagem da viagem vivem num serviço em primeiro
   plano (foreground service), não na tela: minimizar o app, trocar de
@@ -88,6 +119,8 @@ Interface estilo painel de carro digital (cluster), identidade própria
 - Capacidade do tanque: começa **sem valor**, para preencher com a do
   carro. Sem ela (ou sem nível de combustível do carro), os litros
   restantes podem ser informados manualmente na tela Consumo/Tanque.
+- Correção da velocidade: **-2 km/h**, da medição do Franklim no carro
+  dele (o app marcava 2 km/h a mais). Editável em Configurações.
 
 ## Como gerar o APK pelo GitHub Actions
 
