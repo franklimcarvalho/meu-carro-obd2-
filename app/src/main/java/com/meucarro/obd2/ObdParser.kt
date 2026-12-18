@@ -83,6 +83,92 @@ object ObdParser {
         return (b[0] * 256 + b[1]) / 100.0
     }
 
+    /** Pressão absoluta do coletor em kPa (PID 010B). Nem todo carro informa. */
+    fun pressaoColetorKpa(resposta: String): Int? {
+        val b = bytesDoPid(resposta, "0B") ?: return null
+        return b.firstOrNull()
+    }
+
+    /**
+     * Ajuste de combustível em % (PID 0106 curto prazo, 0107 longo prazo,
+     * banco 1): (A - 128) x 100 / 128. Perto de 0 é o esperado.
+     */
+    fun ajusteCombustivelPercent(resposta: String, pid: String): Double? {
+        val b = bytesDoPid(resposta, pid) ?: return null
+        val a = b.firstOrNull() ?: return null
+        return (a - 128) * 100.0 / 128.0
+    }
+
+    /** Avanço de ignição em graus (PID 010E): A / 2 - 64. */
+    fun avancoIgnicaoGraus(resposta: String): Double? {
+        val b = bytesDoPid(resposta, "0E") ?: return null
+        val a = b.firstOrNull() ?: return null
+        return a / 2.0 - 64.0
+    }
+
+    /**
+     * Luz da injeção (MIL), número de falhas e prontidão dos monitores
+     * (PID 0101, 4 bytes A B C D):
+     * - A: bit 7 = MIL acesa; bits 0-6 = número de falhas confirmadas;
+     * - B: bits 0-2 = monitores contínuos suportados (falha de ignição,
+     *   combustível, componentes); bits 4-6 = ainda não prontos;
+     *   bit 3 = ignição por compressão (diesel);
+     * - C: monitores não contínuos suportados; D: os ainda não prontos.
+     * Nomes dos não contínuos são os de ignição por faísca (gasolina/flex).
+     * Devolve null se a resposta não trouxer os 4 bytes.
+     */
+    fun estadoMonitores(resposta: String): EstadoMonitores? {
+        val b = bytesDoPid(resposta, "01") ?: return null
+        if (b.size < 4) return null
+        val byteA = b[0]
+        val byteB = b[1]
+        val byteC = b[2]
+        val byteD = b[3]
+        val monitores = mutableListOf<MonitorProntidao>()
+        val continuos = listOf(
+            "Falha de ignição (monitor contínuo)",
+            "Sistema de combustível (monitor contínuo)",
+            "Componentes (monitor contínuo)"
+        )
+        for (bit in 0..2) {
+            val suportado = (byteB shr bit) and 1 == 1
+            val naoPronto = (byteB shr (bit + 4)) and 1 == 1
+            monitores.add(
+                MonitorProntidao(
+                    nome = continuos[bit],
+                    suportado = suportado,
+                    pronto = suportado && !naoPronto
+                )
+            )
+        }
+        val naoContinuos = listOf(
+            "Catalisador",
+            "Catalisador aquecido",
+            "Evaporação do tanque (EVAP)",
+            "Ar secundário",
+            "Ar-condicionado",
+            "Sensor de oxigênio (sonda lambda)",
+            "Aquecedor da sonda lambda",
+            "Recirculação de gases (EGR)"
+        )
+        for (bit in 0..7) {
+            val suportado = (byteC shr bit) and 1 == 1
+            val naoPronto = (byteD shr bit) and 1 == 1
+            monitores.add(
+                MonitorProntidao(
+                    nome = naoContinuos[bit],
+                    suportado = suportado,
+                    pronto = suportado && !naoPronto
+                )
+            )
+        }
+        return EstadoMonitores(
+            luzInjecaoAcesa = (byteA shr 7) and 1 == 1,
+            numeroFalhas = byteA and 0x7F,
+            monitores = monitores
+        )
+    }
+
     /** Tensão do módulo de controle em V (PID 0142): ((A x 256) + B) / 1000. */
     fun tensaoModuloV(resposta: String): Double? {
         val b = bytesDoPid(resposta, "42") ?: return null
@@ -120,8 +206,9 @@ object ObdParser {
     }
 
     /**
-     * Decodifica os códigos de falha de uma resposta do modo 03 (confirmadas,
-     * marcador "43") ou 07 (pendentes, marcador "47").
+     * Decodifica os códigos de falha de uma resposta do modo 03
+     * (confirmadas, marcador "43"), 07 (pendentes, marcador "47") ou
+     * 0A (permanentes, marcador "4A"; nem todo carro/ELM responde).
      *
      * Trata os formatos comuns:
      * - KWP/ISO: "43 01 33 04 20 00 00" (pares de bytes, 0000 é enchimento);
@@ -129,7 +216,11 @@ object ObdParser {
      * - CAN com vários quadros: linhas "0: 43 02 ..." e "1: ...".
      */
     fun codigosDeFalha(resposta: String, modo: Int): List<String> {
-        val marcador = if (modo == 7) "47" else "43"
+        val marcador = when (modo) {
+            7 -> "47"
+            10 -> "4A"
+            else -> "43"
+        }
         val bytes = mutableListOf<Int>()
 
         for (linhaBruta in resposta.lines()) {
