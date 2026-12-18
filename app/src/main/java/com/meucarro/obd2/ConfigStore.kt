@@ -17,7 +17,13 @@ data class AppConfig(
     /** 0 significa "ainda não informado". */
     val capacidadeTanqueLitros: Double = 0.0,
     /** -1 significa "não informado manualmente". */
-    val litrosRestantesManual: Double = -1.0
+    val litrosRestantesManual: Double = -1.0,
+    /**
+     * Correção somada à velocidade que o carro informa, em km/h.
+     * Padrão -2: medição do Franklim no carro dele (o app marcava
+     * 2 km/h a mais). Editável em Configurações; vale dali em diante.
+     */
+    val correcaoVelocidadeKmh: Double = -2.0
 )
 
 class ConfigStore(context: Context) {
@@ -38,6 +44,9 @@ class ConfigStore(context: Context) {
             ).toDouble(),
             litrosRestantesManual = prefs.getFloat(
                 CHAVE_LITROS_MANUAL, padrao.litrosRestantesManual.toFloat()
+            ).toDouble(),
+            correcaoVelocidadeKmh = prefs.getFloat(
+                CHAVE_CORRECAO_VELOCIDADE, padrao.correcaoVelocidadeKmh.toFloat()
             ).toDouble()
         )
     }
@@ -48,6 +57,7 @@ class ConfigStore(context: Context) {
             .putFloat(CHAVE_REFERENCIA, config.consumoReferenciaKmPorLitro.toFloat())
             .putFloat(CHAVE_TANQUE, config.capacidadeTanqueLitros.toFloat())
             .putFloat(CHAVE_LITROS_MANUAL, config.litrosRestantesManual.toFloat())
+            .putFloat(CHAVE_CORRECAO_VELOCIDADE, config.correcaoVelocidadeKmh.toFloat())
             .apply()
     }
 
@@ -56,5 +66,6 @@ class ConfigStore(context: Context) {
         private const val CHAVE_REFERENCIA = "consumo_referencia"
         private const val CHAVE_TANQUE = "capacidade_tanque"
         private const val CHAVE_LITROS_MANUAL = "litros_restantes_manual"
+        private const val CHAVE_CORRECAO_VELOCIDADE = "correcao_velocidade_kmh"
     }
 }
