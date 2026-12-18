@@ -50,6 +50,39 @@
 9. **Temperatura em destaque** — primeiro item do painel, atenção a
    partir de 105 °C e crítico a partir de 115 °C, sem diagnosticar causa.
 
+10. **Verificar falhas — motor e elétrica (v1.5)** — botão
+    **VERIFICAR FALHAS** na seção Falhas/Diagnóstico e atalho no
+    Painel: varredura em um toque pela conexão do serviço (trava de um
+    comando por vez, sem derrubar loop/viagem), com progresso na tela.
+    Lê confirmadas (03), pendentes (07) e permanentes (0A — se o
+    carro/ELM não responder, diz que não foi possível ler, sem
+    inventar), MIL e monitores de prontidão (0101), temperatura,
+    rotação, carga, acelerador, MAF (0110)/MAP (010B), ajustes de
+    combustível (0106/0107) e avanço de ignição (010E) quando o carro
+    informa, com leitura normal/atenção/crítico e faixa declarada, sem
+    diagnosticar causa definitiva. Parte elétrica: tensão ATRV/0142
+    interpretada por estado (desligado: referência 12,4–12,8 V, atenção
+    abaixo de 12,2 V, crítico abaixo de 11,8 V; ligado/carregando:
+    referência 13,5–14,8 V, abaixo de 13,2 V pode não carregar, acima
+    de 15 V sobrecarga), declarada como leitura indicativa e não teste
+    completo, com teste orientado em duas etapas e as duas medições
+    registradas no aparelho. Códigos agrupados por sistema (Motor,
+    Elétrica e sensores, Emissões, Transmissão, Rede/comunicação,
+    Outros) com severidade simples; desconhecido sem significado
+    inventado. Resumo com data/hora, compartilhar/copiar em texto e
+    apagar só com confirmação dupla. Desconectado, pede para conectar
+    sem resultado fingido; NO DATA/timeout viram não informado.
+11. **Velocidade precisa (v1.5)** — correção configurável somada à
+    velocidade do carro, padrão **-2 km/h** (medição do Franklim: o
+    app marcava 2 km/h a mais), editável em Configurações com vírgula/
+    ponto e faixa sã de -15 a +15, salva e aplicada na hora no
+    serviço, onde a velocidade é processada: velocímetro, distância
+    da viagem, velocidade média/máxima do relatório, km/l instantâneo
+    e velocidade na notificação. Nunca negativa (parado continua 0,
+    sem distância fantasma). Painel mostra a conta (carro 62 → exibido
+    60 km/h, correção -2). Trocar com viagem em andamento vale dali em
+    diante, sem reescrever o passado.
+
 ## Validação executada aqui (sem Java/Android SDK nesta máquina)
 
 - `python3 tests/conferencia.py` — conferência estática completa:
@@ -73,6 +106,11 @@ instalar a toolchain completa baixaria gigabytes.
 - [ ] Resposta da central do carro ao PID 0100 e aos PIDs do painel.
 - [ ] Se o carro informa nível de combustível (012F) e MAF (0110).
 - [ ] Leitura real de falhas (03/07) e comportamento ao apagar (04).
+- [ ] Verificação completa no carro (v1.5): permanentes (0A), MIL e
+      monitores (0101), ajustes (0106/0107), avanço (010E), MAP (010B)
+      e tensão desligado/ligado nas duas etapas.
+- [ ] Velocidade precisa no carro (v1.5): conferir a correção de
+      -2 km/h contra GPS/painel e ajustar em Configurações se preciso.
 - [ ] Capacidade do tanque e modelo/ano/motor do carro para calibrar
       autonomia e conferir os números com o uso real.
 - [ ] Segundo plano no aparelho dele: minimizar, apagar a tela e voltar
